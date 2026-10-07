@@ -40,16 +40,14 @@ const ESTIMATED_TOAST_HEIGHT = 50;
 const ANIMATION_DURATION = 400;
 const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
 
-const animateTo = (
-  value: Animated.Value,
-  toValue: number,
-  useNativeDriver = true
-) =>
+// Every animation runs on the native thread. The back cards' height is
+// not animated: a JS-driven height animation would run layout every frame.
+const animateTo = (value: Animated.Value, toValue: number) =>
   Animated.timing(value, {
     toValue,
     duration: ANIMATION_DURATION,
     easing: EASE,
-    useNativeDriver,
+    useNativeDriver: true,
   });
 
 const themeColors = {
@@ -195,7 +193,6 @@ function ToastItemView({
   const direction = position === 'top' ? 1 : -1;
 
   const translateY = useAnimatedValue(direction * target.offset);
-  const height = useAnimatedValue(target.height);
   const opacity = useAnimatedValue(target.opacity);
   const scale = useAnimatedValue(target.scale);
   const enteringOpacity = useAnimatedValue(0);
@@ -249,10 +246,6 @@ function ToastItemView({
     animateTo(scale, target.scale).start();
   }, [scale, target.scale]);
 
-  useEffect(() => {
-    animateTo(height, target.height, false).start();
-  }, [height, target.height]);
-
   const isFront = target.liveIndex === 0;
   const dismissible = toast.dismissible !== false;
 
@@ -260,7 +253,6 @@ function ToastItemView({
   // New style objects would make Animated re-attach its native nodes.
   const animatedStyles = useMemo(
     () => ({
-      wrapper: { height },
       toastOpacity: { opacity: enteringOpacity },
       toastTransform: {
         transform: [{ scale }, { translateY: enteringOffset }],
@@ -271,15 +263,7 @@ function ToastItemView({
         transform: [{ translateY }],
       },
     }),
-    [
-      height,
-      enteringOpacity,
-      scale,
-      enteringOffset,
-      opacity,
-      cullOpacity,
-      translateY,
-    ]
+    [enteringOpacity, scale, enteringOffset, opacity, cullOpacity, translateY]
   );
 
   const positionerStyle =
@@ -317,7 +301,7 @@ function ToastItemView({
             toastStore.toggleExpand();
           }}
         >
-          <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
+          <View style={isFront ? undefined : { height: target.height }}>
             <Animated.View
               style={[
                 isFront ? null : StyleSheet.absoluteFillObject,
@@ -388,7 +372,7 @@ function ToastItemView({
                 </Animated.View>
               </Animated.View>
             </Animated.View>
-          </Animated.View>
+          </View>
         </Pressable>
       </ToastSwipeHandler>
     </Animated.View>
