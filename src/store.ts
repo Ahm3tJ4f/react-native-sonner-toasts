@@ -41,6 +41,16 @@ const isHttpResponse = (data: unknown): data is Response => {
   );
 };
 
+type Timeout = ReturnType<typeof setTimeout>;
+
+type ToastTimer = {
+  // Undefined while the timer is paused or has an infinite duration.
+  handle: Timeout | undefined;
+  remaining: number;
+  startedAt: number;
+  callback: () => void;
+};
+
 class Store {
   private state: State = {
     toasts: [],
@@ -51,11 +61,8 @@ class Store {
   private activeGestureToastId: number | null = null;
   private gestureSubscribers = new Set<GestureSubscriber>();
   private toastCounter = 1;
-  private timers: Record<number, ReturnType<typeof setTimeout>> = {};
-  private timerRemaining: Record<number, number> = {};
-  private timerStartedAt: Record<number, number> = {};
-  private timerCallbacks: Record<number, () => void> = {};
-  private removalTimeouts: Record<number, ReturnType<typeof setTimeout>> = {};
+  private timers = new Map<number, ToastTimer>();
+  private removalTimeouts = new Map<number, Timeout>();
   private subscribers = new Set<Subscriber>();
   private defaultDuration = DEFAULT_TOAST_DURATION;
 
@@ -136,11 +143,7 @@ class Store {
 
     if (existing) {
       const existingId = id!;
-      const pendingRemoval = this.removalTimeouts[existingId];
-      if (pendingRemoval) {
-        clearTimeout(pendingRemoval);
-        delete this.removalTimeouts[existingId];
-      }
+      this.cancelRemoval(existingId);
 
       toast = {
         ...existing,
@@ -196,11 +199,7 @@ class Store {
 
     this.clearTimer(id);
 
-    const pendingRemoval = this.removalTimeouts[id];
-    if (pendingRemoval) {
-      clearTimeout(pendingRemoval);
-      delete this.removalTimeouts[id];
-    }
+    this.cancelRemoval(id);
 
     const newToasts = this.state.toasts.map((t) =>
       t.id === id ? { ...t, removed: true } : t
@@ -213,53 +212,49 @@ class Store {
 
     existing.onDismiss?.();
 
-    this.removalTimeouts[id] = setTimeout(() => {
-      this.commitRemoval(id);
-    }, TIME_BEFORE_UNMOUNT);
+    this.removalTimeouts.set(
+      id,
+      setTimeout(() => {
+        this.commitRemoval(id);
+      }, TIME_BEFORE_UNMOUNT)
+    );
 
     this.publish();
   };
 
   pauseTimer = (id: number) => {
-    const timer = this.timers[id];
-    if (!timer) return;
+    const timer = this.timers.get(id);
+    if (!timer?.handle) return;
 
-    const elapsed = Date.now() - (this.timerStartedAt[id] || Date.now());
-    const remaining = Math.max(
-      0,
-      (this.timerRemaining[id] ?? this.defaultDuration) - elapsed
-    );
-    this.timerRemaining[id] = remaining;
+    const elapsed = Date.now() - timer.startedAt;
+    timer.remaining = Math.max(0, timer.remaining - elapsed);
 
-    clearTimeout(timer);
-    delete this.timers[id];
+    clearTimeout(timer.handle);
+    timer.handle = undefined;
   };
 
   resumeTimer = (id: number) => {
-    if (this.timers[id]) return;
+    const timer = this.timers.get(id);
+    if (!timer || timer.handle) return;
 
     const toast = this.state.toasts.find((t) => t.id === id);
     if (!toast || toast.removed) return;
 
-    const remaining = this.timerRemaining[id];
-    if (remaining === undefined || remaining <= 0) return;
-    if (remaining === Infinity) return;
+    if (timer.remaining <= 0 || timer.remaining === Infinity) return;
 
-    const callback = this.timerCallbacks[id];
-    if (!callback) return;
+    timer.startedAt = Date.now();
+    timer.handle = this.scheduleTimer(id, timer);
+  };
 
-    this.timerStartedAt[id] = Date.now();
-
-    const timeout = setTimeout(() => {
-      callback();
-      this.clearTimer(id);
-    }, remaining);
-
-    this.timers[id] = timeout;
+  private cancelRemoval = (id: number) => {
+    const pendingRemoval = this.removalTimeouts.get(id);
+    if (pendingRemoval === undefined) return;
+    clearTimeout(pendingRemoval);
+    this.removalTimeouts.delete(id);
   };
 
   commitRemoval = (id: number) => {
-    delete this.removalTimeouts[id];
+    this.removalTimeouts.delete(id);
     const restHeights = { ...this.state.toastHeights };
     delete restHeights[id];
     this.state = {
@@ -399,38 +394,35 @@ class Store {
   }) => {
     this.clearTimer(id);
 
-    this.timerStartedAt[id] = Date.now();
-    this.timerRemaining[id] = duration;
-    this.timerCallbacks[id] = onTimeout;
+    const timer: ToastTimer = {
+      handle: undefined,
+      remaining: duration,
+      startedAt: Date.now(),
+      callback: onTimeout,
+    };
+    this.timers.set(id, timer);
 
     if (duration === Infinity) return;
-
-    const timeout = setTimeout(() => {
-      this.timerCallbacks[id]?.();
-      this.clearTimer(id);
-    }, duration);
-
-    this.timers[id] = timeout;
+    timer.handle = this.scheduleTimer(id, timer);
   };
 
+  private scheduleTimer = (id: number, timer: ToastTimer) =>
+    setTimeout(() => {
+      timer.callback();
+      this.clearTimer(id);
+    }, timer.remaining);
+
   private clearTimer = (id: number) => {
-    const timer = this.timers[id];
-    if (timer) clearTimeout(timer);
-    delete this.timers[id];
-    delete this.timerRemaining[id];
-    delete this.timerStartedAt[id];
-    delete this.timerCallbacks[id];
+    const timer = this.timers.get(id);
+    if (timer?.handle) clearTimeout(timer.handle);
+    this.timers.delete(id);
   };
 
   resetForTests = () => {
-    for (const id in this.removalTimeouts) {
-      const timeout = this.removalTimeouts[id];
-      if (timeout) clearTimeout(timeout);
-    }
-    for (const id in this.timers) {
-      const timeout = this.timers[id];
-      if (timeout) clearTimeout(timeout);
-    }
+    this.removalTimeouts.forEach((timeout) => clearTimeout(timeout));
+    this.timers.forEach((timer) => {
+      if (timer.handle) clearTimeout(timer.handle);
+    });
     this.state = {
       toasts: [],
       toastHeights: {},
@@ -438,11 +430,8 @@ class Store {
     };
     this.activeGestureToastId = null;
     this.toastCounter = 1;
-    this.timers = {};
-    this.timerRemaining = {};
-    this.timerStartedAt = {};
-    this.timerCallbacks = {};
-    this.removalTimeouts = {};
+    this.timers.clear();
+    this.removalTimeouts.clear();
     this.defaultDuration = DEFAULT_TOAST_DURATION;
   };
 }
