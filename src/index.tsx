@@ -29,6 +29,20 @@ import type { ToasterProps, ToastPosition, ToastTheme } from './types';
 
 const STACK_SCALE_STEP = 0.05;
 const ESTIMATED_TOAST_HEIGHT = 50;
+const ANIMATION_DURATION = 400;
+const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
+
+const animateTo = (
+  value: Animated.Value,
+  toValue: number,
+  useNativeDriver = true
+) =>
+  Animated.timing(value, {
+    toValue,
+    duration: ANIMATION_DURATION,
+    easing: EASE,
+    useNativeDriver,
+  });
 
 const themeColors = {
   light: {
@@ -166,86 +180,41 @@ function ToastItem({
     enteringOffset.current.setValue(-direction * measuredHeight);
 
     Animated.parallel([
-      Animated.timing(enteringOffset.current, {
-        toValue: 0,
-        duration: 400,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(enteringOpacity.current, {
-        toValue: 1,
-        duration: 400,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }),
+      animateTo(enteringOffset.current, 0),
+      animateTo(enteringOpacity.current, 1),
     ]).start();
   };
 
   useEffect(() => {
-    Animated.timing(cullOpacity.current, {
-      toValue: isVisible ? 1 : 0,
-      duration: 400,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-      useNativeDriver: true,
-    }).start();
+    animateTo(cullOpacity.current, isVisible ? 1 : 0).start();
   }, [cullOpacity, isVisible]);
 
   useEffect(() => {
     if (toast.removed) {
-      Animated.timing(enteringOpacity.current, {
-        toValue: 0,
-        duration: 400,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }).start();
+      animateTo(enteringOpacity.current, 0).start();
     }
   }, [enteringOpacity, toast.removed]);
 
   useEffect(() => {
     if (toast.removed) {
-      Animated.timing(enteringOffset.current, {
-        toValue: -direction * target.height,
-        duration: 400,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }).start();
+      animateTo(enteringOffset.current, -direction * target.height).start();
     }
   }, [direction, enteringOffset, toast.removed, target.height]);
 
   useEffect(() => {
-    Animated.timing(translateY.current, {
-      toValue: direction * target.offset,
-      duration: 400,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-      useNativeDriver: true,
-    }).start();
+    animateTo(translateY.current, direction * target.offset).start();
   }, [direction, target.offset, translateY]);
 
   useEffect(() => {
-    Animated.timing(opacity.current, {
-      toValue: target.opacity,
-      duration: 400,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-      useNativeDriver: true,
-    }).start();
+    animateTo(opacity.current, target.opacity).start();
   }, [opacity, target.opacity]);
 
   useEffect(() => {
-    Animated.timing(scale.current, {
-      toValue: target.scale,
-      duration: 400,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-      useNativeDriver: true,
-    }).start();
+    animateTo(scale.current, target.scale).start();
   }, [scale, target.scale]);
 
   useEffect(() => {
-    Animated.timing(height.current, {
-      toValue: target.height,
-      duration: 400,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-      useNativeDriver: false,
-    }).start();
+    animateTo(height.current, target.height, false).start();
   }, [height, target.height]);
 
   const isFront = target.liveIndex === 0;
