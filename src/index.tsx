@@ -35,6 +35,27 @@ import { ToastSwipeHandler } from './gestures';
 import type { SwipeDirection } from './gestures';
 import type { ToasterProps, ToastPosition, ToastTheme } from './types';
 
+// `boxShadow` needs RN 0.76+ and the New Architecture. Setting it together
+// with the legacy shadow props draws two shadows, so pick only one.
+const { major, minor } = Platform.constants.reactNativeVersion;
+const supportsBoxShadow =
+  (major > 0 || minor >= 76) &&
+  (globalThis as { nativeFabricUIManager?: unknown }).nativeFabricUIManager !=
+    null;
+
+const toastShadow = supportsBoxShadow
+  ? { boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }
+  : {
+      shadowColor: Platform.select({
+        ios: 'rgba(0,0,0,0.1)',
+        android: 'rgba(0,0,0,0.25)',
+      }),
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 1,
+      shadowRadius: 12,
+      elevation: 4,
+    };
+
 const STACK_SCALE_STEP = 0.05;
 const ESTIMATED_TOAST_HEIGHT = 50;
 const ANIMATION_DURATION = 400;
@@ -541,15 +562,7 @@ const styles = StyleSheet.create({
   },
   toast: {
     borderRadius: 8,
-    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-    shadowColor: Platform.select({
-      ios: 'rgba(0,0,0,0.1)',
-      android: 'rgba(0,0,0,0.25)',
-    }),
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    elevation: 4,
+    ...toastShadow,
   },
   toastContent: {
     flexDirection: 'row',
