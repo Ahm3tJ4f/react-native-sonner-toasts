@@ -8,6 +8,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useAnimatedValue,
   useColorScheme,
   View,
   type LayoutChangeEvent,
@@ -121,11 +122,6 @@ const computeTarget = ({
   };
 };
 
-function useAnimatedValue(initial: number) {
-  const ref = useRef(new Animated.Value(initial));
-  return ref;
-}
-
 function ToastItem({
   toast,
   target,
@@ -177,71 +173,66 @@ function ToastItem({
     if (hasEntered.current) return;
     hasEntered.current = true;
 
-    enteringOffset.current.setValue(-direction * measuredHeight);
+    enteringOffset.setValue(-direction * measuredHeight);
 
     Animated.parallel([
-      animateTo(enteringOffset.current, 0),
-      animateTo(enteringOpacity.current, 1),
+      animateTo(enteringOffset, 0),
+      animateTo(enteringOpacity, 1),
     ]).start();
   };
 
   useEffect(() => {
-    animateTo(cullOpacity.current, isVisible ? 1 : 0).start();
+    animateTo(cullOpacity, isVisible ? 1 : 0).start();
   }, [cullOpacity, isVisible]);
 
   useEffect(() => {
     if (toast.removed) {
-      animateTo(enteringOpacity.current, 0).start();
+      animateTo(enteringOpacity, 0).start();
     }
   }, [enteringOpacity, toast.removed]);
 
   useEffect(() => {
     if (toast.removed) {
-      animateTo(enteringOffset.current, -direction * target.height).start();
+      animateTo(enteringOffset, -direction * target.height).start();
     }
   }, [direction, enteringOffset, toast.removed, target.height]);
 
   useEffect(() => {
-    animateTo(translateY.current, direction * target.offset).start();
+    animateTo(translateY, direction * target.offset).start();
   }, [direction, target.offset, translateY]);
 
   useEffect(() => {
-    animateTo(opacity.current, target.opacity).start();
+    animateTo(opacity, target.opacity).start();
   }, [opacity, target.opacity]);
 
   useEffect(() => {
-    animateTo(scale.current, target.scale).start();
+    animateTo(scale, target.scale).start();
   }, [scale, target.scale]);
 
   useEffect(() => {
-    animateTo(height.current, target.height, false).start();
+    animateTo(height, target.height, false).start();
   }, [height, target.height]);
 
   const isFront = target.liveIndex === 0;
   const dismissible = toast.dismissible !== false;
 
-  const wrapperStyle = isFront
-    ? undefined
-    : ({ height: height.current } as const);
+  const wrapperStyle = isFront ? undefined : ({ height: height } as const);
 
   const animatedToastOpacityStyle = {
-    opacity: enteringOpacity.current,
+    opacity: enteringOpacity,
   } as const;
 
   const animatedToastTransformStyle = {
-    transform: [
-      { scale: scale.current },
-      { translateY: enteringOffset.current },
-    ],
+    transform: [{ scale: scale }, { translateY: enteringOffset }],
   } as const;
 
   const animatedContentStyle = {
-    opacity: opacity.current,
+    opacity: opacity,
   };
 
   const animatedPositionerStyle = {
-    opacity: cullOpacity.current,
-    transform: [{ translateY: translateY.current }],
+    opacity: cullOpacity,
+    transform: [{ translateY: translateY }],
   } as const;
 
   const positionerStyle = {
