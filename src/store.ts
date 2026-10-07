@@ -2,6 +2,7 @@ import { isValidElement, type ReactNode } from 'react';
 import type {
   AddToastInput,
   ExtendedPromiseToastMessage,
+  GestureSubscriber,
   PromiseDataInput,
   PromiseInput,
   PromiseToastOptions,
@@ -45,8 +46,10 @@ class Store {
     toasts: [],
     toastHeights: {},
     isExpanded: false,
-    activeGestureToastId: null,
   };
+  // Kept outside `state` so a swipe does not re-render the whole Toaster.
+  private activeGestureToastId: number | null = null;
+  private gestureSubscribers = new Set<GestureSubscriber>();
   private toastCounter = 1;
   private timers: Record<number, ReturnType<typeof setTimeout>> = {};
   private timerRemaining: Record<number, number> = {};
@@ -75,12 +78,18 @@ class Store {
   };
 
   setActiveGestureToastId = (id: number | null) => {
-    if (this.state.activeGestureToastId === id) return;
-    this.state = {
-      ...this.state,
-      activeGestureToastId: id,
+    if (this.activeGestureToastId === id) return;
+    this.activeGestureToastId = id;
+    this.gestureSubscribers.forEach((cb) => cb(id));
+  };
+
+  getActiveGestureToastId = () => this.activeGestureToastId;
+
+  subscribeGesture = (cb: GestureSubscriber) => {
+    this.gestureSubscribers.add(cb);
+    return () => {
+      this.gestureSubscribers.delete(cb);
     };
-    this.publish();
   };
 
   private syncTimersWithExpanded = () => {
@@ -426,8 +435,8 @@ class Store {
       toasts: [],
       toastHeights: {},
       isExpanded: false,
-      activeGestureToastId: null,
     };
+    this.activeGestureToastId = null;
     this.toastCounter = 1;
     this.timers = {};
     this.timerRemaining = {};

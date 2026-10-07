@@ -455,22 +455,24 @@ function Toaster({
       : { bottom: resolvedOffset }),
   };
 
-  const { toasts, toastHeights, isExpanded, activeGestureToastId } =
-    useSyncExternalStore(
-      toastStore.subscribe,
-      toastStore.getSnapshot,
-      toastStore.getSnapshot
-    );
+  const { toasts, toastHeights, isExpanded } = useSyncExternalStore(
+    toastStore.subscribe,
+    toastStore.getSnapshot,
+    toastStore.getSnapshot
+  );
 
   const overlayRef = useRef<any>(null);
 
+  // While a toast is swiped on Android, the overlay blocks touches below it.
+  // This updates the native view directly, without a React render.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const block = activeGestureToastId != null;
-    overlayRef.current?.setNativeProps({
-      pointerEvents: block ? 'auto' : 'box-none',
+    return toastStore.subscribeGesture((activeToastId) => {
+      overlayRef.current?.setNativeProps({
+        pointerEvents: activeToastId != null ? 'auto' : 'box-none',
+      });
     });
-  }, [activeGestureToastId]);
+  }, []);
 
   const targets = computeTargets(toasts, toastHeights, isExpanded, gap);
 
