@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   Animated,
   Dimensions,
@@ -154,21 +154,26 @@ export function ToastSwipeHandler({
     })
   ).current;
 
-  const animatedStyle = {
-    transform: [
-      direction === 'left'
-        ? { translateX: translateAnim }
-        : { translateY: translateAnim },
-    ],
-    opacity: translateAnim.interpolate({
-      inputRange:
+  // A new interpolation node on every render would make Animated
+  // detach and re-attach the native graph, so build it once per direction.
+  const animatedStyle = useMemo(
+    () => ({
+      transform: [
         direction === 'left'
-          ? [-WINDOW_WIDTH, 0, WINDOW_WIDTH]
-          : [-WINDOW_HEIGHT, 0, WINDOW_HEIGHT],
-      outputRange: [0, 1, 0],
-      extrapolate: 'clamp',
+          ? { translateX: translateAnim }
+          : { translateY: translateAnim },
+      ],
+      opacity: translateAnim.interpolate({
+        inputRange:
+          direction === 'left'
+            ? [-WINDOW_WIDTH, 0, WINDOW_WIDTH]
+            : [-WINDOW_HEIGHT, 0, WINDOW_HEIGHT],
+        outputRange: [0, 1, 0],
+        extrapolate: 'clamp',
+      }),
     }),
-  };
+    [direction, translateAnim]
+  );
 
   return (
     <Animated.View
