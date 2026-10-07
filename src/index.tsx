@@ -1,4 +1,11 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
@@ -61,6 +68,25 @@ const themeColors = {
     closeButton: '#8E8E93',
   },
 } as const;
+
+type ToastThemeName = keyof typeof themeColors;
+
+const createThemeStyles = (colors: (typeof themeColors)[ToastThemeName]) =>
+  StyleSheet.create({
+    toast: { backgroundColor: colors.toast },
+    toastBorder: { borderWidth: 1, borderColor: colors.border },
+    title: { color: colors.title },
+    description: { color: colors.description },
+    closeIcon: { color: colors.closeButton },
+  });
+
+type ThemeStyles = ReturnType<typeof createThemeStyles>;
+
+// Built once, so every render passes the same style objects.
+const themeStyles: Record<ToastThemeName, ThemeStyles> = {
+  light: createThemeStyles(themeColors.light),
+  dark: createThemeStyles(themeColors.dark),
+};
 
 type ToastTarget = {
   offset: number;
@@ -134,23 +160,25 @@ const computeTargets = (
   return targets;
 };
 
-function ToastItem({
-  toast,
-  target,
-  toasterCloseButton,
-  visibleToasts,
-  position,
-  colors,
-  swipeDirection,
-}: {
+type ToastItemProps = {
   toast: ToastState;
   target: ToastTarget;
   toasterCloseButton: boolean;
   visibleToasts: number;
   position: ToastPosition;
-  colors: (typeof themeColors)['light'] | (typeof themeColors)['dark'];
+  theme: ThemeStyles;
   swipeDirection: SwipeDirection;
-}) {
+};
+
+function ToastItemView({
+  toast,
+  target,
+  toasterCloseButton,
+  visibleToasts,
+  position,
+  theme,
+  swipeDirection,
+}: ToastItemProps) {
   const isVisible = target.liveIndex < visibleToasts;
 
   const isPromiseLoading = toast.promiseData !== undefined;
@@ -228,38 +256,41 @@ function ToastItem({
   const isFront = target.liveIndex === 0;
   const dismissible = toast.dismissible !== false;
 
-  const wrapperStyle = isFront ? undefined : ({ height: height } as const);
+  // The animated values never change, so these styles are built once.
+  // New style objects would make Animated re-attach its native nodes.
+  const animatedStyles = useMemo(
+    () => ({
+      wrapper: { height },
+      toastOpacity: { opacity: enteringOpacity },
+      toastTransform: {
+        transform: [{ scale }, { translateY: enteringOffset }],
+      },
+      content: { opacity },
+      positioner: {
+        opacity: cullOpacity,
+        transform: [{ translateY }],
+      },
+    }),
+    [
+      height,
+      enteringOpacity,
+      scale,
+      enteringOffset,
+      opacity,
+      cullOpacity,
+      translateY,
+    ]
+  );
 
-  const animatedToastOpacityStyle = {
-    opacity: enteringOpacity,
-  } as const;
-
-  const animatedToastTransformStyle = {
-    transform: [{ scale: scale }, { translateY: enteringOffset }],
-  } as const;
-
-  const animatedContentStyle = {
-    opacity: opacity,
-  };
-
-  const animatedPositionerStyle = {
-    opacity: cullOpacity,
-    transform: [{ translateY: translateY }],
-  } as const;
-
-  const positionerStyle = {
-    left: 0,
-    right: 0,
-    position: 'absolute' as const,
-    ...(position === 'top' ? { top: 0 } : { bottom: 0 }),
-  };
+  const positionerStyle =
+    position === 'top' ? styles.positionerTop : styles.positionerBottom;
 
   return (
     <Animated.View
       style={[
         positionerStyle,
         toast.styles?.toastContainer,
-        animatedPositionerStyle,
+        animatedStyles.positioner,
       ]}
       pointerEvents={isVisible ? 'auto' : 'none'}
     >
@@ -286,27 +317,22 @@ function ToastItem({
             toastStore.toggleExpand();
           }}
         >
-          <Animated.View style={wrapperStyle}>
+          <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
             <Animated.View
               style={[
                 isFront ? null : StyleSheet.absoluteFillObject,
-                animatedToastOpacityStyle,
+                animatedStyles.toastOpacity,
               ]}
             >
               <Animated.View
                 onLayout={onToastLayout}
                 style={[
                   styles.toast,
-                  {
-                    backgroundColor: colors.toast,
-                    ...(!toast.jsx && {
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                    }),
-                  },
+                  theme.toast,
+                  !toast.jsx && theme.toastBorder,
                   toast.styles?.toast,
                   isFront ? null : StyleSheet.absoluteFillObject,
-                  animatedToastTransformStyle,
+                  animatedStyles.toastTransform,
                 ]}
               >
                 <Animated.View
@@ -314,7 +340,7 @@ function ToastItem({
                     !toast.jsx && styles.toastContent,
                     toast.styles?.toastContent,
                     !toast.jsx && !toast.description && styles.centeredContent,
-                    animatedContentStyle,
+                    animatedStyles.content,
                   ]}
                 >
                   {toast.jsx ? (
@@ -333,7 +359,7 @@ function ToastItem({
                         <Text
                           style={[
                             styles.title,
-                            { color: colors.title },
+                            theme.title,
                             toast.styles?.title,
                           ]}
                         >
@@ -343,7 +369,7 @@ function ToastItem({
                           <Text
                             style={[
                               styles.description,
-                              { color: colors.description },
+                              theme.description,
                               toast.styles?.description,
                             ]}
                           >
@@ -355,7 +381,7 @@ function ToastItem({
                         toast={toast}
                         showDefault={showDefaultCloseButton}
                         custom={customCloseButton}
-                        colors={colors}
+                        theme={theme}
                       />
                     </>
                   )}
@@ -368,6 +394,24 @@ function ToastItem({
     </Animated.View>
   );
 }
+
+// Toasts only re-render when their own data or stack position changes.
+// A height measure or a new toast does not re-render the whole stack.
+const ToastItem = memo(
+  ToastItemView,
+  (prev, next) =>
+    prev.toast === next.toast &&
+    prev.target.offset === next.target.offset &&
+    prev.target.height === next.target.height &&
+    prev.target.opacity === next.target.opacity &&
+    prev.target.scale === next.target.scale &&
+    prev.target.liveIndex === next.target.liveIndex &&
+    prev.toasterCloseButton === next.toasterCloseButton &&
+    prev.visibleToasts === next.visibleToasts &&
+    prev.position === next.position &&
+    prev.theme === next.theme &&
+    prev.swipeDirection === next.swipeDirection
+);
 
 function Toaster({
   closeButton = false,
@@ -384,7 +428,7 @@ function Toaster({
   const systemScheme = useColorScheme();
   const resolvedTheme =
     theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : theme;
-  const colors = themeColors[resolvedTheme];
+  const resolvedThemeStyles = themeStyles[resolvedTheme];
 
   useEffect(() => {
     if (duration !== undefined) {
@@ -449,7 +493,7 @@ function Toaster({
             toasterCloseButton={closeButton}
             visibleToasts={visibleToasts}
             position={position}
-            colors={colors}
+            theme={resolvedThemeStyles}
             swipeDirection={swipeToDismissDirection}
           />
         ))}
@@ -462,12 +506,12 @@ const CloseButton = ({
   toast,
   showDefault,
   custom,
-  colors,
+  theme,
 }: {
   toast: ToastState;
   showDefault: boolean;
   custom: ReactNode | null;
-  colors: (typeof themeColors)['light'] | (typeof themeColors)['dark'];
+  theme: ThemeStyles;
 }) => {
   if (custom) return <>{custom}</>;
   if (!showDefault) return null;
@@ -483,7 +527,7 @@ const CloseButton = ({
       <Text
         style={[
           styles.closeIcon,
-          { color: colors.closeButton },
+          theme.closeIcon,
           toast.styles?.closeButtonIcon,
         ]}
       >
@@ -496,6 +540,18 @@ const CloseButton = ({
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
+  },
+  positionerTop: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+  },
+  positionerBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   toast: {
     borderRadius: 8,
