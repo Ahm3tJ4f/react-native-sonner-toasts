@@ -118,7 +118,6 @@ class Store {
   getSnapshot = () => this.state;
 
   setToastHeight = (id: number, height: number) => {
-    if (this.state.toastHeights[id] === height) return;
     this.state = {
       ...this.state,
       toastHeights: { ...this.state.toastHeights, [id]: height },
