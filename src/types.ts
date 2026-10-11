@@ -128,7 +128,7 @@ export type State = {
   toasts: ToastState[];
   toastHeights: Record<number, number>;
   isExpanded: boolean;
+  activeGestureToastId: number | null;
 };
 
 export type Subscriber = () => void;
-export type GestureSubscriber = (activeToastId: number | null) => void;
