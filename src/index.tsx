@@ -383,8 +383,6 @@ function ToastItemView({
   );
 }
 
-// Toasts only re-render when their own data or stack position changes.
-// A height measure or a new toast does not re-render the whole stack.
 const ToastItem = memo(
   ToastItemView,
   (prev, next) =>
