@@ -107,81 +107,69 @@ const themeStyles: Record<ToastThemeName, ThemeStyles> = {
   dark: createThemeStyles(themeColors.dark),
 };
 
-type ToastTarget = {
-  offset: number;
-  height: number;
-  opacity: number;
-  scale: number;
-  liveIndex: number;
-};
+const computeTarget = ({
+  index,
+  isExpanded,
+  toasts,
+  heights,
+  gap,
+}: {
+  index: number;
+  toasts: ToastState[];
+  heights: Record<number, number>;
+  isExpanded: boolean;
+  gap: number;
+}) => {
+  const toast = toasts[index];
+  const liveIndex = toasts.slice(0, index).filter((t) => !t.removed).length;
+  const effIndex = toast?.removed ? index : liveIndex;
 
-// One pass over the stack: live index and height sum are carried along,
-// so the cost is O(n) instead of O(n^2).
-const computeTargets = (
-  toasts: ToastState[],
-  heights: Record<number, number>,
-  isExpanded: boolean,
-  gap: number
-): ToastTarget[] => {
-  let firstLiveHeight: number | undefined;
-  let secondLiveHeight: number | undefined;
-  let liveSeen = 0;
-  for (const t of toasts) {
-    if (t.removed) continue;
-    if (liveSeen === 0) firstLiveHeight = heights[t.id];
-    else secondLiveHeight = heights[t.id];
-    if (++liveSeen === 2) break;
-  }
-  const frontHeight =
-    firstLiveHeight || secondLiveHeight || ESTIMATED_TOAST_HEIGHT;
+  const ownHeight = heights[toast?.id ?? -1] ?? ESTIMATED_TOAST_HEIGHT;
 
-  const targets: ToastTarget[] = new Array(toasts.length);
-  let liveCount = 0;
-  let liveHeightSum = 0;
-
-  for (let i = 0; i < toasts.length; i++) {
-    const toast = toasts[i]!;
-    const effIndex = toast.removed ? i : liveCount;
-    const ownHeight = heights[toast.id] ?? ESTIMATED_TOAST_HEIGHT;
-
-    if (effIndex === 0) {
-      targets[i] = {
-        scale: 1,
-        height: ownHeight,
-        offset: 0,
-        opacity: 1,
-        liveIndex: effIndex,
-      };
-    } else if (!isExpanded) {
-      targets[i] = {
-        height: frontHeight,
-        offset: gap * effIndex,
-        opacity: 0,
-        scale: 1 - STACK_SCALE_STEP * effIndex,
-        liveIndex: effIndex,
-      };
-    } else {
-      targets[i] = {
-        offset: liveHeightSum + gap * effIndex,
-        height: ownHeight,
-        opacity: 1,
-        scale: 1,
-        liveIndex: effIndex,
-      };
-    }
-
-    if (!toast.removed) {
-      liveCount++;
-      liveHeightSum += ownHeight;
-    }
+  if (effIndex === 0) {
+    return {
+      scale: 1,
+      height: ownHeight,
+      offset: 0,
+      opacity: 1,
+      liveIndex: effIndex,
+    };
   }
 
-  return targets;
+  if (!isExpanded) {
+    const firstLive = toasts.find((t) => !t.removed);
+    const secondLive = toasts.filter((t) => !t.removed)[1];
+    const frontHeight =
+      heights[firstLive?.id || -1] ||
+      heights[secondLive?.id || -1] ||
+      ESTIMATED_TOAST_HEIGHT;
+
+    return {
+      height: frontHeight,
+      offset: gap * effIndex,
+      opacity: 0,
+      scale: 1 - STACK_SCALE_STEP * effIndex,
+      liveIndex: effIndex,
+    };
+  }
+
+  const sum = toasts.slice(0, index).reduce((prev, curr) => {
+    if (curr.removed) return prev;
+    return prev + (heights[curr.id] ?? ESTIMATED_TOAST_HEIGHT);
+  }, 0);
+
+  return {
+    offset: sum + gap * effIndex,
+    height: ownHeight,
+    opacity: 1,
+    scale: 1,
+    liveIndex: effIndex,
+  };
 };
 
 type ToastItemProps = {
   toast: ToastState;
-  target: ToastTarget;
+  target: ReturnType<typeof computeTarget>;
   toasterCloseButton: boolean;
   visibleToasts: number;
   position: ToastPosition;
@@ -477,20 +465,31 @@ function Toaster({
     });
   }, [activeGestureToastId]);
 
-  const targets = computeTargets(toasts, toastHeights, isExpanded, gap);
+  const items: Array<{
+    toast: ToastState;
+    index: number;
+    target: ReturnType<typeof computeTarget>;
+  }> = [];
 
-  // Oldest toast first, so the newest one is drawn on top.
-  const items: Array<{ toast: ToastState; target: ToastTarget }> = [];
-  for (let i = toasts.length - 1; i >= 0; i--) {
-    const target = targets[i]!;
+  for (let i = 0; i < toasts.length; i++) {
+    const toast = toasts[i]!;
+    const target = computeTarget({
+      index: i,
+      toasts,
+      heights: toastHeights,
+      isExpanded,
+      gap,
+    });
+
     if (target.liveIndex > visibleToasts) continue;
-    items.push({ toast: toasts[i]!, target });
+
+    items.push({ toast, index: i, target });
   }
 
   return (
     <View ref={overlayRef} style={styles.overlay} pointerEvents="box-none">
       <View style={containerStyle} pointerEvents="box-none">
-        {items.map(({ toast, target }) => (
+        {[...items].reverse().map(({ toast, target }) => (
           <ToastItem
             key={toast.id}
             toast={toast}
