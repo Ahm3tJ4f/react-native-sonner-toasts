@@ -81,6 +81,16 @@ toast('Event created', {
 });
 ```
 
+`toast()` returns the `id` of the toast. Use it to update the toast.
+
+```tsx
+const id = toast('Uploading...', { duration: Infinity });
+
+toast('Uploaded!', { id, duration: 3000 });
+```
+
+An update keeps every option that you do not set. Without `duration: 3000`, the toast in this example stays open.
+
 ### `toast.custom(jsx, options?)`
 
 Show a fully custom toast.

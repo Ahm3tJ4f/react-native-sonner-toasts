@@ -91,7 +91,7 @@ export type PromiseDataInput<T = any> = Omit<ToastOptions, 'description'> & {
   finally?: () => void | Promise<void>;
 };
 
-export type ToastState = Omit<ToastOptions, 'id' | 'duration'> & {
+export type ToastState = Omit<ToastOptions, 'id'> & {
   id: number;
   title: ReactNode;
   removed: boolean;

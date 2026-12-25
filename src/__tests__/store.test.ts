@@ -101,6 +101,14 @@ describe('Store', () => {
       expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
     });
 
+    it('keeps the duration when an update does not set it', () => {
+      toastStore.addToast({ message: '1%', id: 1, duration: Infinity });
+      toastStore.addToast({ message: '2%', id: 1 });
+
+      jest.advanceTimersByTime(60 * 1000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
+    });
+
     it('calls onAutoClose when the timer expires', () => {
       const onAutoClose = jest.fn();
       toastStore.addToast({ message: 'Timed', onAutoClose, duration: 500 });

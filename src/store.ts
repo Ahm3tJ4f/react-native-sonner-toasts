@@ -106,12 +106,7 @@ const createId = () => {
   return toastCounter++;
 };
 
-const addToast = ({
-  message,
-  id = createId(),
-  duration = defaultDuration,
-  ...options
-}: AddToastInput) => {
+const addToast = ({ message, id = createId(), ...options }: AddToastInput) => {
   const existing = findToast(id);
   const toast: ToastState = {
     ...existing,
@@ -132,7 +127,7 @@ const addToast = ({
     clearTimer(id);
     settlePromise(id, toast.promiseData);
   } else {
-    startTimer(id, duration);
+    startTimer(id, toast.duration ?? defaultDuration);
     if (state.isExpanded) pauseTimer(id);
   }
 
