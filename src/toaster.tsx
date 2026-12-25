@@ -1,11 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, useColorScheme, View } from 'react-native';
 import { useInsets } from './insets';
-import { computeTarget } from './stack';
+import { layoutStack } from './stack';
 import { toastStore } from './store';
 import { themes } from './theme';
 import { ToastItem } from './toast-item';
-import type { ToasterProps, ToastState } from './types';
+import type { ToasterProps } from './types';
 
 export function Toaster({
   closeButton = false,
@@ -18,62 +18,24 @@ export function Toaster({
   expand,
   swipeToDismissDirection = 'left',
 }: ToasterProps) {
+  const state = useSyncExternalStore(
+    toastStore.subscribe,
+    toastStore.getSnapshot,
+    toastStore.getSnapshot
+  );
+  const systemTheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { insets, insetsObserver } = useInsets();
-  const systemScheme = useColorScheme();
-  const resolvedTheme =
-    theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : theme;
 
   useEffect(() => {
-    if (duration !== undefined) {
-      toastStore.setDefaultDuration(duration);
-    }
+    if (duration !== undefined) toastStore.setDefaultDuration(duration);
   }, [duration]);
 
   useEffect(() => {
     if (expand !== undefined) toastStore.setDefaultExpanded(expand);
   }, [expand]);
 
-  const resolvedOffset = (() => {
-    if (offset !== undefined) return offset;
-    const inset = position === 'top' ? insets.top : insets.bottom;
-    return inset > 0 ? inset + 8 : 40;
-  })();
-
-  const containerStyle = {
-    position: 'absolute' as const,
-    left: 16,
-    right: 16,
-    ...(position === 'top'
-      ? { top: resolvedOffset }
-      : { bottom: resolvedOffset }),
-  };
-
-  const { toasts, toastHeights, isExpanded } = useSyncExternalStore(
-    toastStore.subscribe,
-    toastStore.getSnapshot,
-    toastStore.getSnapshot
-  );
-
-  const items: Array<{
-    toast: ToastState;
-    index: number;
-    target: ReturnType<typeof computeTarget>;
-  }> = [];
-
-  for (let i = 0; i < toasts.length; i++) {
-    const toast = toasts[i]!;
-    const target = computeTarget({
-      index: i,
-      toasts,
-      heights: toastHeights,
-      isExpanded,
-      gap,
-    });
-
-    if (target.liveIndex > visibleToasts) continue;
-
-    items.push({ toast, index: i, target });
-  }
+  const inset = insets[position];
+  const edge = offset ?? (inset > 0 ? inset + 8 : 40);
 
   return (
     <View
@@ -81,19 +43,22 @@ export function Toaster({
       style={StyleSheet.absoluteFill}
       pointerEvents="box-none"
     >
-      <View style={containerStyle} pointerEvents="box-none">
-        {[...items].reverse().map(({ toast, target }) => (
-          <ToastItem
-            key={toast.id}
-            toast={toast}
-            target={target}
-            toasterCloseButton={closeButton}
-            visibleToasts={visibleToasts}
-            position={position}
-            theme={themes[resolvedTheme]}
-            swipeDirection={swipeToDismissDirection}
-          />
-        ))}
+      <View
+        style={[StyleSheet.absoluteFill, { [position]: edge }]}
+        pointerEvents="box-none"
+      >
+        {layoutStack(state, gap, visibleToasts)
+          .reverse()
+          .map((slot) => (
+            <ToastItem
+              key={slot.toast.id}
+              {...slot}
+              position={position}
+              toasterCloseButton={closeButton}
+              swipeDirection={swipeToDismissDirection}
+              theme={themes[theme === 'system' ? systemTheme : theme]}
+            />
+          ))}
       </View>
     </View>
   );

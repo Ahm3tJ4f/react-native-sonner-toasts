@@ -255,4 +255,25 @@ describe('Toaster', () => {
     await tap('Front');
     expect(toastStore.getSnapshot().isExpanded).toBe(false);
   });
+
+  it('measures every toast that is added at the same time', async () => {
+    await render(<Toaster />);
+    await act(() => {
+      toast('One', { id: 1 });
+      toast('Two', { id: 2 });
+    });
+
+    const cards = screen.container.queryAll(
+      (element) => element.props.onLayout !== undefined
+    );
+    await act(() => {
+      cards.forEach((card, index) =>
+        card.props.onLayout({
+          nativeEvent: { layout: { height: 60 + index } },
+        })
+      );
+    });
+
+    expect(toastStore.getSnapshot().toastHeights).toEqual({ 1: 60, 2: 61 });
+  });
 });

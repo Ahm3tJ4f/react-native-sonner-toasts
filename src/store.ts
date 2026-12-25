@@ -99,8 +99,10 @@ const toggleExpand = () => {
   setExpanded(!state.isExpanded);
 };
 
-const setToastHeight = (id: number, height: number) =>
+const setToastHeight = (id: number, height: number) => {
+  if (state.toastHeights[id] === height) return;
   setState({ toastHeights: { ...state.toastHeights, [id]: height } });
+};
 
 // Toasts
 

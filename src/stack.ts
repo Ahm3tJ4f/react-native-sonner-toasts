@@ -1,64 +1,66 @@
-import type { ToastState } from './types';
+import type { State, ToastState } from './types';
 
+export const ESTIMATED_TOAST_HEIGHT = 50;
 const STACK_SCALE_STEP = 0.05;
-const ESTIMATED_TOAST_HEIGHT = 50;
 
-export const computeTarget = ({
-  index,
-  isExpanded,
-  toasts,
-  heights,
-  gap,
-}: {
-  index: number;
-  toasts: ToastState[];
-  heights: Record<number, number>;
-  isExpanded: boolean;
-  gap: number;
-}) => {
-  const toast = toasts[index];
-  const liveIndex = toasts.slice(0, index).filter((t) => !t.removed).length;
-  const effIndex = toast?.removed ? index : liveIndex;
+export type Slot = {
+  toast: ToastState;
+  // Undefined until the toast is measured.
+  height: number | undefined;
+  // Distance from the front edge of the stack.
+  offset: number;
+  scale: number;
+  isVisible: boolean;
+  showsContent: boolean;
+  // A shorter toast is in front, so this one must not show below it.
+  isClipped: boolean;
+};
 
-  const ownHeight = heights[toast?.id ?? -1] ?? ESTIMATED_TOAST_HEIGHT;
+// Gives each toast its place. The front toast is first.
+export const layoutStack = (
+  { toasts, toastHeights, isExpanded }: State,
+  gap: number,
+  visibleToasts: number
+): Slot[] => {
+  const [front, second] = toasts.filter((toast) => !toast.removed);
+  const frontHeight =
+    (front && toastHeights[front.id]) ??
+    (second && toastHeights[second.id]) ??
+    ESTIMATED_TOAST_HEIGHT;
 
-  if (effIndex === 0) {
-    return {
-      scale: 1,
-      height: ownHeight,
-      offset: 0,
-      opacity: 1,
-      liveIndex: effIndex,
-    };
-  }
+  const slots: Slot[] = [];
+  let liveCount = 0;
+  let liveHeight = 0;
+  let shortestHeight = Infinity;
 
-  if (!isExpanded) {
-    const firstLive = toasts.find((t) => !t.removed);
-    const secondLive = toasts.filter((t) => !t.removed)[1];
-    const frontHeight =
-      heights[firstLive?.id || -1] ||
-      heights[secondLive?.id || -1] ||
-      ESTIMATED_TOAST_HEIGHT;
+  toasts.forEach((toast, position) => {
+    // A leaving toast keeps its place. The others close the gap.
+    const index = toast.removed ? position : liveCount;
+    if (index > visibleToasts) return;
 
-    return {
-      height: frontHeight,
-      offset: gap * effIndex,
-      opacity: 0,
-      scale: 1 - STACK_SCALE_STEP * effIndex,
-      liveIndex: effIndex,
-    };
-  }
+    const height = toastHeights[toast.id];
+    const ownHeight = height ?? ESTIMATED_TOAST_HEIGHT;
+    const isFlat = isExpanded || index === 0;
+    const scale = isFlat ? 1 : 1 - STACK_SCALE_STEP * index;
+    // Collapsed toasts show the same edge, whatever their own height is.
+    const edgeShift = ((frontHeight - ownHeight) * (1 + scale)) / 2;
 
-  const sum = toasts.slice(0, index).reduce((prev, curr) => {
-    if (curr.removed) return prev;
-    return prev + (heights[curr.id] ?? ESTIMATED_TOAST_HEIGHT);
-  }, 0);
+    slots.push({
+      toast,
+      height,
+      offset: gap * index + (isFlat ? liveHeight : edgeShift),
+      scale,
+      isVisible: index < visibleToasts,
+      showsContent: isFlat,
+      isClipped: ownHeight > shortestHeight,
+    });
 
-  return {
-    offset: sum + gap * effIndex,
-    height: ownHeight,
-    opacity: 1,
-    scale: 1,
-    liveIndex: effIndex,
-  };
+    // A toast without a height is still invisible, so it hides nothing.
+    if (height !== undefined) shortestHeight = Math.min(shortestHeight, height);
+    if (toast.removed) return;
+    liveCount += 1;
+    liveHeight += ownHeight;
+  });
+
+  return slots;
 };

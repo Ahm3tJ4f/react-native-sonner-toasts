@@ -314,6 +314,17 @@ describe('Store', () => {
 
       expect(toastStore.getSnapshot().toastHeights[1]).toBe(80);
     });
+
+    it('does not notify subscribers when the height is the same', () => {
+      toastStore.addToast({ message: 'Tall', id: 1 });
+      toastStore.setToastHeight(1, 80);
+
+      const subscriber = jest.fn();
+      toastStore.subscribe(subscriber);
+      toastStore.setToastHeight(1, 80);
+
+      expect(subscriber).not.toHaveBeenCalled();
+    });
   });
 
   describe('promises', () => {

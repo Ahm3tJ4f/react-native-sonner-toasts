@@ -1,120 +1,52 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Animated,
-  Easing,
   Platform,
   StyleSheet,
+  View,
   type LayoutChangeEvent,
 } from 'react-native';
-import type { computeTarget } from './stack';
+import { ESTIMATED_TOAST_HEIGHT, type Slot } from './stack';
 import { toastStore } from './store';
 import { useSwipe } from './swipe';
 import type { Theme } from './theme';
 import { ToastContent } from './toast-content';
-import type { SwipeDirection, ToastPosition, ToastState } from './types';
+import { useTransition } from './transition';
+import type { SwipeDirection, ToastPosition } from './types';
 
-const ANIMATION_DURATION = 400;
-const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
-
-// react-native-web 0.21 does not have this hook.
-const useAnimatedValue = (initialValue: number) =>
-  useState(() => new Animated.Value(initialValue))[0];
-
-const animateTo = (
-  value: Animated.Value,
-  toValue: number,
-  useNativeDriver = true
-) =>
-  Animated.timing(value, {
-    toValue,
-    duration: ANIMATION_DURATION,
-    easing: EASE,
-    useNativeDriver,
-  });
-
-type ToastItemProps = {
-  toast: ToastState;
-  target: ReturnType<typeof computeTarget>;
-  toasterCloseButton: boolean;
-  visibleToasts: number;
+type ToastItemProps = Slot & {
   position: ToastPosition;
-  theme: Theme;
+  toasterCloseButton: boolean;
   swipeDirection: SwipeDirection;
+  theme: Theme;
 };
 
 function ToastItemView({
   toast,
-  target,
-  toasterCloseButton,
-  visibleToasts,
+  height,
+  offset,
+  scale,
+  isVisible,
+  showsContent,
+  isClipped,
   position,
-  theme,
+  toasterCloseButton,
   swipeDirection,
+  theme,
 }: ToastItemProps) {
-  const isVisible = target.liveIndex < visibleToasts;
-
   const direction = position === 'top' ? 1 : -1;
 
-  const translateY = useAnimatedValue(direction * target.offset);
-  const height = useAnimatedValue(target.height);
-  const opacity = useAnimatedValue(target.opacity);
-  const scale = useAnimatedValue(target.scale);
-  const enteringOpacity = useAnimatedValue(0);
-  const enteringOffset = useAnimatedValue(-direction * target.height);
-  const cullOpacity = useAnimatedValue(isVisible ? 1 : 0);
-  const hasEntered = useRef(false);
+  // A toast waits outside the stack until it is measured,
+  // and goes back there when it leaves.
+  const isInside = height !== undefined && !toast.removed;
+  const outside = height ?? ESTIMATED_TOAST_HEIGHT;
 
-  const onToastLayout = (event: LayoutChangeEvent) => {
-    const measuredHeight = event.nativeEvent.layout.height;
-
-    if (target.liveIndex === 0) {
-      toastStore.setToastHeight(toast.id, measuredHeight);
-    }
-
-    if (hasEntered.current) return;
-    hasEntered.current = true;
-
-    enteringOffset.setValue(-direction * measuredHeight);
-
-    Animated.parallel([
-      animateTo(enteringOffset, 0),
-      animateTo(enteringOpacity, 1),
-    ]).start();
-  };
-
-  useEffect(() => {
-    animateTo(cullOpacity, isVisible ? 1 : 0).start();
-  }, [cullOpacity, isVisible]);
-
-  useEffect(() => {
-    if (toast.removed) {
-      animateTo(enteringOpacity, 0).start();
-    }
-  }, [enteringOpacity, toast.removed]);
-
-  useEffect(() => {
-    if (toast.removed) {
-      animateTo(enteringOffset, -direction * target.height).start();
-    }
-  }, [direction, enteringOffset, toast.removed, target.height]);
-
-  useEffect(() => {
-    animateTo(translateY, direction * target.offset).start();
-  }, [direction, target.offset, translateY]);
-
-  useEffect(() => {
-    animateTo(opacity, target.opacity).start();
-  }, [opacity, target.opacity]);
-
-  useEffect(() => {
-    animateTo(scale, target.scale).start();
-  }, [scale, target.scale]);
-
-  useEffect(() => {
-    animateTo(height, target.height, false).start();
-  }, [height, target.height]);
-
-  const isFront = target.liveIndex === 0;
+  const translateY = useTransition(
+    direction * (isInside ? offset : offset - outside)
+  );
+  const stackScale = useTransition(scale);
+  const opacity = useTransition(isInside && isVisible ? 1 : 0);
+  const contentOpacity = useTransition(showsContent ? 1 : 0);
 
   const { panHandlers, swipeTransform, swipeOpacity } = useSwipe({
     enabled: toast.dismissible !== false && toast.promiseData === undefined,
@@ -126,125 +58,89 @@ function ToastItemView({
     onDismiss: () => toastStore.dismissToast(toast.id),
   });
 
-  const swipeStyle = useMemo(
-    () => ({ opacity: swipeOpacity, transform: [swipeTransform] }),
-    [swipeOpacity, swipeTransform]
-  );
+  const onLayout = (event: LayoutChangeEvent) => {
+    const measuredHeight = event.nativeEvent.layout.height;
 
-  // The animated values never change, so these styles are built once.
-  // New style objects would make Animated re-attach its native nodes.
-  const animatedStyles = useMemo(
+    if (height === undefined) {
+      translateY.setValue(direction * (offset - measuredHeight));
+    }
+    toastStore.setToastHeight(toast.id, measuredHeight);
+  };
+
+  const motionStyle = useMemo(
     () => ({
-      wrapper: { height },
-      toastOpacity: { opacity: enteringOpacity },
-      toastTransform: {
-        transform: [{ scale }, { translateY: enteringOffset }],
-      },
-      content: { opacity },
-      positioner: {
-        opacity: cullOpacity,
-        transform: [{ translateY }],
-      },
+      opacity: Animated.multiply(opacity, swipeOpacity),
+      transform: [{ translateY }, swipeTransform, { scale: stackScale }],
     }),
-    [
-      height,
-      enteringOpacity,
-      scale,
-      enteringOffset,
-      opacity,
-      cullOpacity,
-      translateY,
-    ]
+    [opacity, stackScale, swipeOpacity, swipeTransform, translateY]
   );
-
-  const positionerStyle =
-    position === 'top' ? styles.positionerTop : styles.positionerBottom;
 
   return (
-    <Animated.View
+    <View
+      // Keeps the native view when the clip goes away. Without it, React Native
+      // moves the toast to another parent, and the toast jumps for one frame.
+      collapsable={false}
+      pointerEvents="box-none"
       style={[
-        positionerStyle,
-        toast.styles?.toastContainer,
-        animatedStyles.positioner,
+        styles.slot,
+        position === 'bottom' && styles.slotBottom,
+        isClipped && styles.slotClipped,
       ]}
-      pointerEvents={isVisible ? 'auto' : 'none'}
     >
-      <Animated.View {...panHandlers} style={[styles.fullWidth, swipeStyle]}>
-        <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
+      <Animated.View
+        {...panHandlers}
+        pointerEvents={isVisible ? 'auto' : 'none'}
+        style={[toast.styles?.toastContainer, motionStyle]}
+      >
+        {/* iOS draws a shadow again each time the opacity of its view changes,
+            so the shadow is on a view that does not animate. */}
+        <View
+          onLayout={onLayout}
+          style={[
+            styles.toast,
+            theme.toast,
+            !toast.jsx && theme.border,
+            toast.styles?.toast,
+          ]}
+        >
           <Animated.View
             style={[
-              isFront ? null : StyleSheet.absoluteFill,
-              animatedStyles.toastOpacity,
+              !toast.jsx && styles.toastContent,
+              toast.styles?.toastContent,
+              !toast.jsx && !toast.description && styles.centeredContent,
+              { opacity: contentOpacity },
             ]}
           >
-            <Animated.View
-              onLayout={onToastLayout}
-              style={[
-                styles.toast,
-                theme.toast,
-                !toast.jsx && theme.border,
-                toast.styles?.toast,
-                isFront ? null : StyleSheet.absoluteFill,
-                animatedStyles.toastTransform,
-              ]}
-            >
-              <Animated.View
-                style={[
-                  !toast.jsx && styles.toastContent,
-                  toast.styles?.toastContent,
-                  !toast.jsx && !toast.description && styles.centeredContent,
-                  animatedStyles.content,
-                ]}
-              >
-                {toast.jsx || (
-                  <ToastContent
-                    toast={toast}
-                    toasterCloseButton={toasterCloseButton}
-                    theme={theme}
-                  />
-                )}
-              </Animated.View>
-            </Animated.View>
+            {toast.jsx || (
+              <ToastContent
+                toast={toast}
+                toasterCloseButton={toasterCloseButton}
+                theme={theme}
+              />
+            )}
           </Animated.View>
-        </Animated.View>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
-export const ToastItem = memo(
-  ToastItemView,
-  (prev, next) =>
-    prev.toast === next.toast &&
-    prev.target.offset === next.target.offset &&
-    prev.target.height === next.target.height &&
-    prev.target.opacity === next.target.opacity &&
-    prev.target.scale === next.target.scale &&
-    prev.target.liveIndex === next.target.liveIndex &&
-    prev.toasterCloseButton === next.toasterCloseButton &&
-    prev.visibleToasts === next.visibleToasts &&
-    prev.position === next.position &&
-    prev.theme === next.theme &&
-    prev.swipeDirection === next.swipeDirection
-);
+export const ToastItem = memo(ToastItemView);
 
 const styles = StyleSheet.create({
-  fullWidth: {
-    width: '100%',
+  // Fills the stack area, so a clipped slot cuts only at the front edge.
+  slot: {
+    ...StyleSheet.absoluteFill,
+    paddingHorizontal: 16,
   },
-  positionerTop: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
+  slotBottom: {
+    justifyContent: 'flex-end',
   },
-  positionerBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+  slotClipped: {
+    overflow: 'hidden',
   },
   toast: {
+    alignSelf: 'stretch',
     borderRadius: 8,
     boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
     shadowColor: Platform.select({
