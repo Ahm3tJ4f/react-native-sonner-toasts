@@ -44,6 +44,34 @@ jobs:
       - name: Run unit tests
         run: yarn test --maxWorkers=2 --coverage
 
+  test-latest-react-native:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install the latest React Native
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: false
+        run: |
+          VERSION=$(npm view react-native version)
+          REACT=$(npm view react-native peerDependencies.react)
+          yarn workspace react-native-sonner-toasts add -D \
+            "react-native@$VERSION" \
+            "@react-native/babel-preset@$VERSION" \
+            "@react-native/jest-preset@$VERSION" \
+            "react@$REACT"
+
+      - name: Typecheck files
+        run: yarn typecheck
+
+      - name: Run unit tests
+        run: yarn test --maxWorkers=2
+
   build-library:
     runs-on: ubuntu-latest
 
@@ -180,3 +208,7 @@ jobs:
       - name: Build example for Web
         run: |
           yarn example build:web
+
+      - name: Use the example in Chrome
+        run: |
+          yarn example test:web

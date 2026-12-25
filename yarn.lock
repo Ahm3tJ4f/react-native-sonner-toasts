@@ -10083,6 +10083,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"playwright-core@npm:^1.66.1":
+  version: 1.66.1
+  resolution: "playwright-core@npm:1.66.1"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/756f1267b1f2d280dce04b21779852c4f39654f42da74270fa3123145a732c44077574f204f7bbc979e54fac8a75ebbf884372b5e1885f07fc2f763b66d55d9b
+  languageName: node
+  linkType: hard
+
 "plist@npm:^3.0.5":
   version: 3.1.1
   resolution: "plist@npm:3.1.1"
@@ -10485,6 +10494,7 @@ __metadata:
     expo: "npm:~55.0.26"
     expo-status-bar: "npm:~55.0.6"
     phosphor-react-native: "npm:^3.0.6"
+    playwright-core: "npm:^1.66.1"
     react: "npm:19.2.0"
     react-dom: "npm:19.2.0"
     react-native: "npm:0.83.6"
