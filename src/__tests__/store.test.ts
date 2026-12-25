@@ -36,6 +36,14 @@ describe('Store', () => {
       expect(id).toBe(9001);
     });
 
+    it('does not reuse an id that the app already uses', () => {
+      toastStore.addToast({ message: 'Mine', id: 1 });
+      const id = toastStore.addToast({ message: 'Generated' });
+
+      expect(id).not.toBe(1);
+      expect(toastStore.getSnapshot().toasts).toHaveLength(2);
+    });
+
     it('updates an existing toast in place when the id matches', () => {
       const id = toastStore.addToast({ message: 'First', id: 7 });
       toastStore.addToast({ message: 'Second', id: 7 });

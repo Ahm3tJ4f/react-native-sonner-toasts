@@ -100,9 +100,15 @@ const setToastHeight = (id: number, height: number) =>
 
 // Toasts
 
+const createId = () => {
+  // The app can use the same number for its own toast.
+  while (findToast(toastCounter)) toastCounter++;
+  return toastCounter++;
+};
+
 const addToast = ({
   message,
-  id = toastCounter++,
+  id = createId(),
   duration = defaultDuration,
   ...options
 }: AddToastInput) => {
