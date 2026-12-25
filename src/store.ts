@@ -132,12 +132,10 @@ const addToast = ({ message, id = createId(), ...options }: AddToastInput) => {
       : [toast, ...state.toasts],
   });
 
-  if (toast.promiseData) {
-    clearTimer(id);
-    settlePromise(id, toast.promiseData);
-  } else {
-    startTimer(id, toast.duration ?? defaultDuration);
-  }
+  if (toast.promiseData) clearTimer(id);
+  else startTimer(id, toast.duration ?? defaultDuration);
+
+  if (options.promiseData) settlePromise(id, options.promiseData);
 
   return id;
 };
@@ -214,22 +212,23 @@ const resolveResponse = async (
 };
 
 const settlePromise = async (id: number, promiseData: PromiseData) => {
-  const settle = (options: PromiseToastOptions | undefined) => {
-    if (options) addToast({ id, promiseData: undefined, ...options });
-    else dismissToast(id);
-  };
+  // The toast can be gone, or its id can belong to a newer promise.
+  const isCurrent = () => findToast(id)?.promiseData === promiseData;
+  let options: PromiseToastOptions | undefined;
 
   try {
     const response = await promiseData.promise;
-    if (findToast(id)) settle(await resolveResponse(response, promiseData));
+    if (isCurrent()) options = await resolveResponse(response, promiseData);
   } catch (reason) {
     const { error } = promiseData;
-    if (findToast(id)) {
-      settle(
-        error === undefined ? undefined : await toToastOptions(error, reason)
-      );
+    if (isCurrent() && error !== undefined) {
+      options = await toToastOptions(error, reason);
     }
   } finally {
+    if (isCurrent()) {
+      if (options) addToast({ ...options, id, promiseData: undefined });
+      else dismissToast(id);
+    }
     promiseData.finally?.();
   }
 };
@@ -282,7 +281,14 @@ export const toast = Object.assign(basicToast, {
 
   promise: <T>(
     promiseInput: PromiseInput<T>,
-    { loading, description, ...options }: PromiseDataInput<T> = {}
+    {
+      loading,
+      description,
+      success,
+      error,
+      finally: onFinally,
+      ...options
+    }: PromiseDataInput<T> = {}
   ): PromiseToastResult<T> => {
     const promise =
       typeof promiseInput === 'function' ? promiseInput() : promiseInput;
@@ -291,13 +297,7 @@ export const toast = Object.assign(basicToast, {
       ...options,
       message: loading,
       description: typeof description === 'function' ? undefined : description,
-      promiseData: {
-        promise,
-        success: options.success,
-        error: options.error,
-        description,
-        finally: options.finally,
-      },
+      promiseData: { promise, success, error, description, finally: onFinally },
     });
 
     return { id, unwrap: () => promise };

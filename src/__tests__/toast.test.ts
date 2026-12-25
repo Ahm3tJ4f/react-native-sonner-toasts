@@ -30,5 +30,59 @@ describe('toast', () => {
       jest.advanceTimersByTime(60 * 1000);
       expect(getToasts()[0]?.removed).toBe(false);
     });
+
+    it('does not bring back a toast that closed during an async message', async () => {
+      let finish!: (message: string) => void;
+      const { id } = toast.promise(Promise.resolve(), {
+        loading: 'Loading…',
+        success: () => new Promise<string>((resolve) => (finish = resolve)),
+      });
+      await flush();
+      toast.dismiss(id);
+      jest.advanceTimersByTime(200);
+
+      finish('Too late');
+      await flush();
+      expect(getToasts()).toHaveLength(0);
+    });
+
+    it('ignores an old promise when the toast has a newer one', async () => {
+      let resolveOld!: () => void;
+      const old = new Promise<void>((resolve) => (resolveOld = resolve));
+      toast.promise(old, { id: 1, loading: 'Old', success: 'Old done' });
+      toast.promise(new Promise(() => {}), { id: 1, loading: 'New' });
+
+      resolveOld();
+      await flush();
+      expect(getToasts().map((t) => t.title)).toEqual(['New']);
+    });
+
+    it('handles the promise once when the loading toast is updated', async () => {
+      const onFinally = jest.fn();
+      const { id } = toast.promise(Promise.resolve(), {
+        loading: '1%',
+        success: 'Done',
+        finally: onFinally,
+      });
+      toast('2%', { id });
+      await flush();
+
+      expect(getToasts()[0]?.title).toBe('Done');
+      expect(onFinally).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not put its own options in the toast state', () => {
+      toast.promise(new Promise(() => {}), {
+        loading: 'Loading…',
+        success: 'Done',
+        error: 'Failed',
+        finally: () => {},
+      });
+
+      const state = getToasts()[0];
+      expect(state).not.toHaveProperty('success');
+      expect(state).not.toHaveProperty('error');
+      expect(state).not.toHaveProperty('finally');
+    });
   });
 });
