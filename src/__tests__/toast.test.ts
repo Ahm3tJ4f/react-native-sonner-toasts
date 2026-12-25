@@ -27,6 +27,43 @@ describe('toast', () => {
       jest.advanceTimersByTime(200);
       expect(getToasts().map((t) => t.title)).toEqual(['Are you sure?']);
     });
+
+    it('closes all toasts in one update', () => {
+      toast('One');
+      toast('Two');
+      toast('Three');
+
+      const subscriber = jest.fn();
+      const unsubscribe = toastStore.subscribe(subscriber);
+      toast.dismiss();
+      expect(subscriber).toHaveBeenCalledTimes(1);
+      expect(getToasts().every((t) => t.removed)).toBe(true);
+
+      jest.advanceTimersByTime(200);
+      expect(subscriber).toHaveBeenCalledTimes(2);
+      expect(getToasts()).toHaveLength(0);
+      unsubscribe();
+    });
+
+    it('calls onDismiss once for each toast', () => {
+      const onDismiss = jest.fn();
+      const id = toast('One', { onDismiss });
+      toast('Two', { onDismiss });
+
+      toast.dismiss(id);
+      toast.dismiss();
+      expect(onDismiss).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a toast that comes back during the exit animation', () => {
+      toast('One', { id: 1 });
+      toast('Two', { id: 2 });
+      toast.dismiss();
+      toast('One again', { id: 1 });
+
+      jest.advanceTimersByTime(200);
+      expect(getToasts().map((t) => t.title)).toEqual(['One again']);
+    });
   });
 
   describe('toast.promise', () => {

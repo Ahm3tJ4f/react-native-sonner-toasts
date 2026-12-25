@@ -75,7 +75,7 @@ const resumeTimer = (id: number) => {
   timer.startedAt = Date.now();
   timer.handle = setTimeout(() => {
     const toast = findToast(id);
-    closeToast(id);
+    closeToasts([id]);
     toast?.onAutoClose?.();
   }, timer.remaining);
 };
@@ -141,25 +141,33 @@ const addToast = ({ message, id = createId(), ...options }: AddToastInput) => {
   return id;
 };
 
-const removeToast = (id: number) => {
+const removeToasts = (ids: number[]) => {
   const toastHeights = { ...state.toastHeights };
-  removalTimeouts.delete(id);
-  delete toastHeights[id];
-  setState({ toasts: state.toasts.filter((t) => t.id !== id), toastHeights });
+  for (const id of ids) {
+    removalTimeouts.delete(id);
+    delete toastHeights[id];
+  }
+  setState({
+    toasts: state.toasts.filter((t) => !ids.includes(t.id)),
+    toastHeights,
+  });
 };
 
-// Starts the exit animation, then removes the toast.
-const closeToast = (id: number) => {
-  clearTimer(id);
+// Starts the exit animation, then removes the toasts.
+const closeToasts = (ids: number[]) => {
   const timeout = setTimeout(() => {
     // A toast that came back has no removal timeout, or a newer one.
-    if (removalTimeouts.get(id) === timeout) removeToast(id);
+    removeToasts(ids.filter((id) => removalTimeouts.get(id) === timeout));
   }, TIME_BEFORE_UNMOUNT);
-  removalTimeouts.set(id, timeout);
+
+  for (const id of ids) {
+    clearTimer(id);
+    removalTimeouts.set(id, timeout);
+  }
 
   setState({
     toasts: state.toasts.map((t) =>
-      t.id === id ? { ...t, removed: true } : t
+      ids.includes(t.id) ? { ...t, removed: true } : t
     ),
   });
 
@@ -168,13 +176,16 @@ const closeToast = (id: number) => {
   else if (liveToasts === 1 && !defaultExpanded) setExpanded(false);
 };
 
-const dismissToast = (id: number) => {
-  const toast = findToast(id);
-  if (!toast || toast.removed) return;
+const dismissToasts = (toasts: ToastState[]) => {
+  const live = toasts.filter((t) => !t.removed);
+  if (live.length === 0) return;
 
-  closeToast(id);
-  toast.onDismiss?.();
+  closeToasts(live.map((t) => t.id));
+  live.forEach((t) => t.onDismiss?.());
 };
+
+const dismissToast = (id: number) =>
+  dismissToasts(state.toasts.filter((t) => t.id === id));
 
 // Promises
 
@@ -310,6 +321,6 @@ export const toast = Object.assign(basicToast, {
 
   dismiss: (id?: number) => {
     if (id !== undefined) dismissToast(id);
-    else state.toasts.forEach((t) => dismissToast(t.id));
+    else dismissToasts(state.toasts);
   },
 });
