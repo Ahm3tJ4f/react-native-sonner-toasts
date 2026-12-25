@@ -3,6 +3,7 @@ import type { TextStyle, ViewStyle } from 'react-native';
 
 export type ToastPosition = 'top' | 'bottom';
 export type ToastTheme = 'light' | 'dark' | 'system';
+export type SwipeDirection = 'left' | 'up';
 
 export interface ToasterProps {
   closeButton?: boolean;
@@ -15,8 +16,6 @@ export interface ToasterProps {
   expand?: boolean;
   swipeToDismissDirection?: SwipeDirection;
 }
-
-export type SwipeDirection = 'left' | 'up';
 
 export interface ToastSwipeHandlerProps {
   children: ReactNode;
@@ -76,38 +75,12 @@ export type PromiseToastResult<T> = {
   unwrap: () => Promise<T>;
 };
 
-export type BaseToastState = {
-  id: number;
-  title: ReactNode;
-  removed: boolean;
-  description?: ReactNode;
-  styles?: ToastStyles;
-  icon?: ReactNode;
-  jsx?: ReactNode;
-  closeButton?: boolean | ReactNode;
-  onDismiss?: () => void;
-  onAutoClose?: () => void;
-  dismissible?: boolean;
-};
-
 export type PromiseData = {
   promise: Promise<unknown>;
   success?: ExtendedPromiseToastMessage<any>;
   error?: ExtendedPromiseToastMessage<any>;
   description?: PromiseToastDescription<any>;
   finally?: () => void | Promise<void>;
-};
-
-export type ToastState =
-  | (BaseToastState & {
-      promiseData: undefined;
-    })
-  | (BaseToastState & {
-      promiseData: PromiseData;
-    });
-
-export type PromiseToastState = BaseToastState & {
-  promiseData: PromiseData;
 };
 
 export type PromiseDataInput<T = any> = Omit<ToastOptions, 'description'> & {
@@ -118,11 +91,18 @@ export type PromiseDataInput<T = any> = Omit<ToastOptions, 'description'> & {
   finally?: () => void | Promise<void>;
 };
 
-export type AddToastInput = {
+export type ToastState = Omit<ToastOptions, 'id' | 'duration'> & {
+  id: number;
+  title: ReactNode;
+  removed: boolean;
+  // Set only while the promise is pending.
+  promiseData?: PromiseData;
+};
+
+export type AddToastInput = ToastOptions & {
   message: ReactNode;
-  id?: number;
-  promiseData?: ToastState['promiseData'];
-} & ToastOptions;
+  promiseData?: PromiseData;
+};
 
 export type State = {
   toasts: ToastState[];

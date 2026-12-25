@@ -11,8 +11,6 @@ import {
 } from 'react-native';
 import type { ToastSwipeHandlerProps } from './types';
 
-export type { SwipeDirection } from './types';
-
 const { width: WINDOW_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get('window');
 
 const DEAD_ZONE = 8;

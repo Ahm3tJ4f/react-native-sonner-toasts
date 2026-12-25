@@ -19,21 +19,15 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import {
-  toastStore,
-  type ToastState,
-  type PromiseInput,
-  type PromiseToastMessage,
-  type PromiseToastDescription,
-  type PromiseToastOptions,
-  type ExtendedPromiseToastMessage,
-  type PromiseToastResult,
-  toast as toastApi,
-} from './store';
+import { toastStore } from './store';
 import { ToastSwipeHandler } from './gestures';
 import { useInsets } from './insets';
-import type { SwipeDirection } from './gestures';
-import type { ToasterProps, ToastPosition, ToastTheme } from './types';
+import type {
+  SwipeDirection,
+  ToasterProps,
+  ToastPosition,
+  ToastState,
+} from './types';
 
 const STACK_SCALE_STEP = 0.05;
 const ESTIMATED_TOAST_HEIGHT = 50;
@@ -605,19 +599,18 @@ const styles = StyleSheet.create({
   },
 });
 
-export {
-  Toaster,
-  toastApi as toast,
-  toastStore,
-  type ToastState,
-  type SwipeDirection,
-  type PromiseInput,
-  type PromiseToastMessage,
-  type PromiseToastDescription,
-  type PromiseToastOptions,
-  type ExtendedPromiseToastMessage,
-  type PromiseToastResult,
-  type ToastPosition,
-  type ToastTheme,
-  type ToasterProps,
-};
+export { Toaster };
+export { toast, toastStore } from './store';
+export type {
+  ExtendedPromiseToastMessage,
+  PromiseInput,
+  PromiseToastDescription,
+  PromiseToastMessage,
+  PromiseToastOptions,
+  PromiseToastResult,
+  SwipeDirection,
+  ToasterProps,
+  ToastPosition,
+  ToastState,
+  ToastTheme,
+} from './types';
