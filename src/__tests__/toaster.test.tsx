@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import {
   act,
   render,
@@ -204,5 +204,17 @@ describe('Toaster', () => {
     await findToast('No close');
 
     expect(screen.queryByRole('button', { name: 'Close toast' })).toBeNull();
+  });
+
+  it('covers the screen', async () => {
+    await render(<Toaster />);
+
+    expect(StyleSheet.flatten(screen.root?.props.style)).toMatchObject({
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    });
   });
 });

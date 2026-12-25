@@ -308,7 +308,7 @@ function ToastItemView({
           <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
             <Animated.View
               style={[
-                isFront ? null : StyleSheet.absoluteFillObject,
+                isFront ? null : StyleSheet.absoluteFill,
                 animatedStyles.toastOpacity,
               ]}
             >
@@ -319,7 +319,7 @@ function ToastItemView({
                   theme.toast,
                   !toast.jsx && theme.toastBorder,
                   toast.styles?.toast,
-                  isFront ? null : StyleSheet.absoluteFillObject,
+                  isFront ? null : StyleSheet.absoluteFill,
                   animatedStyles.toastTransform,
                 ]}
               >
@@ -536,7 +536,7 @@ const CloseButton = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   positionerTop: {
     position: 'absolute',
