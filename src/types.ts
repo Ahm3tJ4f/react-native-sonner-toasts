@@ -24,7 +24,6 @@ export interface ToastStyles {
   textContainer?: ViewStyle;
   title?: TextStyle;
   description?: TextStyle;
-  buttons?: ViewStyle;
   closeButton?: ViewStyle;
   closeButtonIcon?: TextStyle;
 }
