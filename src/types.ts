@@ -17,17 +17,6 @@ export interface ToasterProps {
   swipeToDismissDirection?: SwipeDirection;
 }
 
-export interface ToastSwipeHandlerProps {
-  children: ReactNode;
-  onDismiss: () => void;
-  onBegin?: () => void;
-  onFinalize?: () => void;
-  onCancel?: () => void;
-  enabled?: boolean;
-  direction?: SwipeDirection;
-  style?: ViewStyle;
-}
-
 export interface ToastStyles {
   toastContainer?: ViewStyle;
   toast?: ViewStyle;
@@ -108,7 +97,6 @@ export type State = {
   toasts: ToastState[];
   toastHeights: Record<number, number>;
   isExpanded: boolean;
-  activeGestureToastId: number | null;
 };
 
 export type Subscriber = () => void;

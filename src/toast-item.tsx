@@ -3,13 +3,12 @@ import {
   Animated,
   Easing,
   Platform,
-  Pressable,
   StyleSheet,
   type LayoutChangeEvent,
 } from 'react-native';
-import { ToastSwipeHandler } from './gestures';
 import type { computeTarget } from './stack';
 import { toastStore } from './store';
+import { useSwipe } from './swipe';
 import type { Theme } from './theme';
 import { ToastContent } from './toast-content';
 import type { SwipeDirection, ToastPosition, ToastState } from './types';
@@ -53,8 +52,6 @@ function ToastItemView({
   swipeDirection,
 }: ToastItemProps) {
   const isVisible = target.liveIndex < visibleToasts;
-
-  const isPromiseLoading = toast.promiseData !== undefined;
 
   const direction = position === 'top' ? 1 : -1;
 
@@ -118,7 +115,21 @@ function ToastItemView({
   }, [height, target.height]);
 
   const isFront = target.liveIndex === 0;
-  const dismissible = toast.dismissible !== false;
+
+  const { panHandlers, swipeTransform, swipeOpacity } = useSwipe({
+    enabled: toast.dismissible !== false && toast.promiseData === undefined,
+    direction: swipeDirection,
+    isOpen: !toast.removed,
+    onTouchStart: () => toastStore.pauseTimer(toast.id),
+    onTouchEnd: () => toastStore.resumeTimer(toast.id),
+    onTap: toastStore.toggleExpand,
+    onDismiss: () => toastStore.dismissToast(toast.id),
+  });
+
+  const swipeStyle = useMemo(
+    () => ({ opacity: swipeOpacity, transform: [swipeTransform] }),
+    [swipeOpacity, swipeTransform]
+  );
 
   // The animated values never change, so these styles are built once.
   // New style objects would make Animated re-attach its native nodes.
@@ -158,68 +169,45 @@ function ToastItemView({
       ]}
       pointerEvents={isVisible ? 'auto' : 'none'}
     >
-      <ToastSwipeHandler
-        enabled={dismissible && !isPromiseLoading}
-        direction={swipeDirection}
-        onDismiss={() => {
-          toastStore.dismissToast(toast.id);
-          toastStore.setActiveGestureToastId(null);
-        }}
-        onBegin={() => {
-          toastStore.pauseTimer(toast.id);
-          toastStore.setActiveGestureToastId(toast.id);
-        }}
-        onFinalize={() => {
-          toastStore.resumeTimer(toast.id);
-        }}
-        onCancel={() => {
-          toastStore.setActiveGestureToastId(null);
-        }}
-      >
-        <Pressable
-          onPress={() => {
-            toastStore.toggleExpand();
-          }}
-        >
-          <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
+      <Animated.View {...panHandlers} style={[styles.fullWidth, swipeStyle]}>
+        <Animated.View style={isFront ? undefined : animatedStyles.wrapper}>
+          <Animated.View
+            style={[
+              isFront ? null : StyleSheet.absoluteFill,
+              animatedStyles.toastOpacity,
+            ]}
+          >
             <Animated.View
+              onLayout={onToastLayout}
               style={[
+                styles.toast,
+                theme.toast,
+                !toast.jsx && theme.border,
+                toast.styles?.toast,
                 isFront ? null : StyleSheet.absoluteFill,
-                animatedStyles.toastOpacity,
+                animatedStyles.toastTransform,
               ]}
             >
               <Animated.View
-                onLayout={onToastLayout}
                 style={[
-                  styles.toast,
-                  theme.toast,
-                  !toast.jsx && theme.border,
-                  toast.styles?.toast,
-                  isFront ? null : StyleSheet.absoluteFill,
-                  animatedStyles.toastTransform,
+                  !toast.jsx && styles.toastContent,
+                  toast.styles?.toastContent,
+                  !toast.jsx && !toast.description && styles.centeredContent,
+                  animatedStyles.content,
                 ]}
               >
-                <Animated.View
-                  style={[
-                    !toast.jsx && styles.toastContent,
-                    toast.styles?.toastContent,
-                    !toast.jsx && !toast.description && styles.centeredContent,
-                    animatedStyles.content,
-                  ]}
-                >
-                  {toast.jsx || (
-                    <ToastContent
-                      toast={toast}
-                      toasterCloseButton={toasterCloseButton}
-                      theme={theme}
-                    />
-                  )}
-                </Animated.View>
+                {toast.jsx || (
+                  <ToastContent
+                    toast={toast}
+                    toasterCloseButton={toasterCloseButton}
+                    theme={theme}
+                  />
+                )}
               </Animated.View>
             </Animated.View>
           </Animated.View>
-        </Pressable>
-      </ToastSwipeHandler>
+        </Animated.View>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -241,6 +229,9 @@ export const ToastItem = memo(
 );
 
 const styles = StyleSheet.create({
+  fullWidth: {
+    width: '100%',
+  },
   positionerTop: {
     position: 'absolute',
     left: 0,

@@ -29,7 +29,6 @@ const INITIAL_STATE: State = {
   toasts: [],
   toastHeights: {},
   isExpanded: false,
-  activeGestureToastId: null,
 };
 
 let state = INITIAL_STATE;
@@ -98,11 +97,6 @@ const toggleExpand = () => {
   // One toast looks the same expanded, so a tap must not pause its timer.
   if (!state.isExpanded && countLiveToasts() < 2) return;
   setExpanded(!state.isExpanded);
-};
-
-const setActiveGestureToastId = (activeGestureToastId: number | null) => {
-  if (state.activeGestureToastId === activeGestureToastId) return;
-  setState({ activeGestureToastId });
 };
 
 const setToastHeight = (id: number, height: number) =>
@@ -270,7 +264,6 @@ export const toastStore = {
 
   setExpanded,
   toggleExpand,
-  setActiveGestureToastId,
   setToastHeight,
   addToast,
   dismissToast,

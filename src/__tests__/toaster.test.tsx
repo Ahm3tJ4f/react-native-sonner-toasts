@@ -1,6 +1,7 @@
 import { StyleSheet, Text } from 'react-native';
 import {
   act,
+  fireEvent,
   render,
   screen,
   userEvent,
@@ -231,5 +232,27 @@ describe('Toaster', () => {
     await render(<Toaster />);
 
     expect(toastStore.getSnapshot().isExpanded).toBe(true);
+  });
+
+  it('expands and collapses the stack with a tap', async () => {
+    // PanResponder needs a touch history, but userEvent does not send one.
+    const touch = { touchHistory: { touchBank: [], numberActiveTouches: 0 } };
+    const tap = async (message: string) => {
+      const element = await findToast(message);
+      await fireEvent(element, 'responderGrant', touch);
+      await fireEvent(element, 'responderRelease', touch);
+    };
+
+    await render(<Toaster />);
+    await act(() => {
+      toast('Back');
+      toast('Front');
+    });
+
+    await tap('Front');
+    expect(toastStore.getSnapshot().isExpanded).toBe(true);
+
+    await tap('Front');
+    expect(toastStore.getSnapshot().isExpanded).toBe(false);
   });
 });

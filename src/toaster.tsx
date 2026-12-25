@@ -1,5 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 import { useInsets } from './insets';
 import { computeTarget } from './stack';
 import { toastStore } from './store';
@@ -48,22 +48,11 @@ export function Toaster({
       : { bottom: resolvedOffset }),
   };
 
-  const { toasts, toastHeights, isExpanded, activeGestureToastId } =
-    useSyncExternalStore(
-      toastStore.subscribe,
-      toastStore.getSnapshot,
-      toastStore.getSnapshot
-    );
-
-  const overlayRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const block = activeGestureToastId != null;
-    overlayRef.current?.setNativeProps({
-      pointerEvents: block ? 'auto' : 'box-none',
-    });
-  }, [activeGestureToastId]);
+  const { toasts, toastHeights, isExpanded } = useSyncExternalStore(
+    toastStore.subscribe,
+    toastStore.getSnapshot,
+    toastStore.getSnapshot
+  );
 
   const items: Array<{
     toast: ToastState;
@@ -88,7 +77,6 @@ export function Toaster({
 
   return (
     <View
-      ref={overlayRef}
       {...insetsObserver}
       style={StyleSheet.absoluteFill}
       pointerEvents="box-none"
