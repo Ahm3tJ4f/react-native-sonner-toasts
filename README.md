@@ -9,6 +9,8 @@
 
 A Sonner port for React Native. Lightweight (10.5kb), zero runtime dependencies, with the exact feel of Sonner toasts.
 
+It works on iOS and Android.
+
 ## Installation
 
 ```sh

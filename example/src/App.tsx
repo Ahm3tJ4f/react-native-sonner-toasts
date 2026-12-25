@@ -55,11 +55,7 @@ const GREEN = '#16A34A';
 const RED = '#DC2626';
 const AMBER = '#D97706';
 const BLUE = '#2563EB';
-const MONO = Platform.select({
-  ios: 'Menlo',
-  android: 'monospace',
-  default: 'monospace',
-});
+const MONO = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
 
 function AnimatedSpinner({ size = 18, color = '#71717A' }) {
   const rotation = useSharedValue(0);

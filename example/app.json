@@ -24,9 +24,6 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "sonnertoasts.example"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
     }
   }
 }
