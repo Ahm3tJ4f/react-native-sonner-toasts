@@ -7,7 +7,7 @@ import {
   Platform,
   type PanResponderGestureState,
 } from 'react-native';
-import { useNativeDriver, useNativeValue } from './transition';
+import { useNativeValue } from './transition';
 import type { SwipeDirection } from './types';
 
 const DEAD_ZONE = 8;
@@ -34,7 +34,7 @@ const comeBack = (distance: Animated.Value) =>
     toValue: 0,
     duration: 300,
     easing: Easing.elastic(0.8),
-    useNativeDriver,
+    useNativeDriver: true,
   }).start();
 
 export const useSwipe = (options: SwipeOptions) => {
@@ -75,7 +75,7 @@ export const useSwipe = (options: SwipeOptions) => {
         toValue: Math.sign(moved) * screenSize,
         duration: 250,
         easing: Easing.inOut(Easing.ease),
-        useNativeDriver,
+        useNativeDriver: true,
       }).start(({ finished }) => {
         if (!finished) return;
         isSwipedAway.current = true;
