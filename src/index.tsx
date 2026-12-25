@@ -3,6 +3,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -15,7 +16,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  useAnimatedValue,
   useColorScheme,
   View,
   type LayoutChangeEvent,
@@ -39,6 +39,10 @@ const STACK_SCALE_STEP = 0.05;
 const ESTIMATED_TOAST_HEIGHT = 50;
 const ANIMATION_DURATION = 400;
 const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
+
+// react-native-web 0.21 does not have this hook.
+const useAnimatedValue = (initialValue: number) =>
+  useState(() => new Animated.Value(initialValue))[0];
 
 const animateTo = (
   value: Animated.Value,
