@@ -7,7 +7,7 @@
 [![tree shaking](https://badgen.net/bundlephobia/tree-shaking/react-native-sonner-toasts)](https://bundlephobia.com/package/react-native-sonner-toasts)
 [![GitHub stars](https://img.shields.io/github/stars/Ahm3tJ4f/react-native-sonner-toasts)](https://github.com/Ahm3tJ4f/react-native-sonner-toasts/stargazers)
 
-A Sonner port for React Native. Lightweight (10.5kb), zero runtime dependencies, with the exact feel of Sonner toasts.
+A Sonner port for React Native. Lightweight (10.9kb), zero runtime dependencies, with the exact feel of Sonner toasts.
 
 It works on iOS and Android.
 
@@ -91,7 +91,7 @@ toast('Event created', {
 | `duration`    | `number`               | `duration` of `<Toaster />`    | Time in milliseconds before the toast closes. Use `Infinity` to keep it open. |
 | `icon`        | `ReactNode`            |                                | Shown before the message.                                                     |
 | `closeButton` | `boolean \| ReactNode` | `closeButton` of `<Toaster />` | `true` shows the default button. An element replaces it.                      |
-| `dismissible` | `boolean`              | `true`                         | `false` turns off the swipe.                                                  |
+| `dismissible` | `boolean`              | `true`                         | `false` turns off the swipe. It is always off while a promise toast loads.    |
 | `styles`      | `object`               |                                | See [Styling](#styling).                                                      |
 | `onDismiss`   | `() => void`           |                                | Called when the user or `toast.dismiss()` closes the toast.                   |
 | `onAutoClose` | `() => void`           |                                | Called when the toast closes because its `duration` ended.                    |

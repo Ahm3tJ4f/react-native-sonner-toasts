@@ -16,6 +16,22 @@ const findToast = (text: string) =>
 const queryToast = (text: string) =>
   screen.queryByText(text, { includeHiddenElements: true });
 
+const swipe = async (text: string, distance: number) => {
+  // The scroll offset of a toast in its place is 2000.
+  await fireEvent(await findToast(text), 'scrollEndDrag', {
+    nativeEvent: { contentOffset: { x: 2000 + distance, y: 0 } },
+  });
+};
+
+const canSwipe = async (text: string) => {
+  let element: Awaited<ReturnType<typeof findToast>> | null =
+    await findToast(text);
+  while (element && element.props.scrollEnabled === undefined) {
+    element = element.parent;
+  }
+  return element?.props.scrollEnabled;
+};
+
 describe('Toaster', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -235,13 +251,10 @@ describe('Toaster', () => {
   });
 
   it('expands and collapses the stack with a tap', async () => {
-    // PanResponder needs a touch history, but userEvent does not send one.
-    const touch = { touchHistory: { touchBank: [], numberActiveTouches: 0 } };
-    const tap = async (message: string) => {
-      const element = await findToast(message);
-      await fireEvent(element, 'responderGrant', touch);
-      await fireEvent(element, 'responderRelease', touch);
-    };
+    const user = userEvent.setup({
+      advanceTimers: jest.advanceTimersByTime,
+    });
+    const tap = async (message: string) => user.press(await findToast(message));
 
     await render(<Toaster />);
     await act(() => {
@@ -254,6 +267,91 @@ describe('Toaster', () => {
 
     await tap('Front');
     expect(toastStore.getSnapshot().isExpanded).toBe(false);
+  });
+
+  it('dismisses a toast with a swipe', async () => {
+    const onDismiss = jest.fn();
+    await render(<Toaster />);
+    await act(() => {
+      toast('Swipe me', { duration: Infinity, onDismiss });
+    });
+
+    await swipe('Swipe me', 100);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    await waitForElementToBeRemoved(() => queryToast('Swipe me'));
+  });
+
+  it('dismisses a toast with a vertical swipe', async () => {
+    const onDismiss = jest.fn();
+    await render(<Toaster swipeToDismissDirection="up" />);
+    await act(() => {
+      toast('Swipe me up', { onDismiss });
+    });
+
+    await fireEvent(await findToast('Swipe me up'), 'scrollEndDrag', {
+      nativeEvent: { contentOffset: { x: 0, y: 2050 } },
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['touchStart', 'touchEnd'],
+    ['touchStart', 'touchCancel'],
+    ['scrollBeginDrag', 'scrollEndDrag'],
+  ])(
+    'does not close a toast between %s and %s',
+    async (startEvent, endEvent) => {
+      const middle = { nativeEvent: { contentOffset: { x: 2000, y: 0 } } };
+      await render(<Toaster />);
+      await act(() => {
+        toast('Hold me', { duration: 500 });
+      });
+
+      await fireEvent(await findToast('Hold me'), startEvent, middle);
+      await act(() => jest.advanceTimersByTime(3000));
+      expect(queryToast('Hold me')).toBeOnTheScreen();
+
+      await fireEvent(await findToast('Hold me'), endEvent, middle);
+      await waitForElementToBeRemoved(() => queryToast('Hold me'));
+    }
+  );
+
+  it('turns the swipe off for a toast that is not dismissible', async () => {
+    await render(<Toaster />);
+    await act(() => {
+      toast('Swipe', { id: 1 });
+      toast('No swipe', { id: 2, dismissible: false });
+    });
+
+    expect(await canSwipe('Swipe')).toBe(true);
+    expect(await canSwipe('No swipe')).toBe(false);
+  });
+
+  it('turns the swipe on when a promise toast stops loading', async () => {
+    let finish = () => {};
+    const promise = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await render(<Toaster />);
+    await act(() => {
+      toast.promise(promise, { loading: 'Loading', success: 'Done' });
+    });
+    expect(await canSwipe('Loading')).toBe(false);
+
+    await act(async () => finish());
+    expect(await canSwipe('Done')).toBe(true);
+  });
+
+  it('opens a swiped toast again with the same id', async () => {
+    const id = 1;
+    await render(<Toaster />);
+    await act(() => {
+      toast('Before', { id, onDismiss: () => toast('After', { id }) });
+    });
+
+    await swipe('Before', 100);
+    await act(() => jest.advanceTimersByTime(1000));
+    expect(queryToast('After')).toBeOnTheScreen();
   });
 
   it('measures every toast that is added at the same time', async () => {

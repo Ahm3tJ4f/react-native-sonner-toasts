@@ -1,7 +1,10 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import {
   Animated,
+  I18nManager,
   Platform,
+  Pressable,
+  ScrollView,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -36,27 +39,29 @@ function ToastItemView({
 }: ToastItemProps) {
   const direction = position === 'top' ? 1 : -1;
 
-  // A toast waits outside the stack until it is measured,
-  // and goes back there when it leaves.
-  const isInside = height !== undefined && !toast.removed;
+  const { scrollViewProps, exitTransform, isSwipedAway } = useSwipe({
+    enabled: toast.dismissible !== false && toast.promiseData === undefined,
+    direction: swipeDirection,
+    isOpen: !toast.removed,
+    onTouchStart: () => toastStore.pauseTimer(toast.id),
+    onTouchEnd: () => toastStore.resumeTimer(toast.id),
+    onDismiss: () => toastStore.dismissToast(toast.id),
+  });
+
+  // A toast waits outside the stack until it is measured. It goes back there
+  // when it leaves, except after a swipe.
+  const isMeasured = height !== undefined;
+  const isInside = isMeasured && (!toast.removed || isSwipedAway);
   const outside = height ?? ESTIMATED_TOAST_HEIGHT;
 
   const translateY = useTransition(
     direction * (isInside ? offset : offset - outside)
   );
   const stackScale = useTransition(scale);
-  const opacity = useTransition(isInside && isVisible ? 1 : 0);
+  const opacity = useTransition(
+    isMeasured && isVisible && !toast.removed ? 1 : 0
+  );
   const contentOpacity = useTransition(showsContent ? 1 : 0);
-
-  const { panHandlers, swipeTransform, swipeOpacity } = useSwipe({
-    enabled: toast.dismissible !== false && toast.promiseData === undefined,
-    direction: swipeDirection,
-    isOpen: !toast.removed,
-    onTouchStart: () => toastStore.pauseTimer(toast.id),
-    onTouchEnd: () => toastStore.resumeTimer(toast.id),
-    onTap: toastStore.toggleExpand,
-    onDismiss: () => toastStore.dismissToast(toast.id),
-  });
 
   const onLayout = (event: LayoutChangeEvent) => {
     const measuredHeight = event.nativeEvent.layout.height;
@@ -66,14 +71,6 @@ function ToastItemView({
     }
     toastStore.setToastHeight(toast.id, measuredHeight);
   };
-
-  const motionStyle = useMemo(
-    () => ({
-      opacity: Animated.multiply(opacity, swipeOpacity),
-      transform: [{ translateY }, swipeTransform, { scale: stackScale }],
-    }),
-    [opacity, stackScale, swipeOpacity, swipeTransform, translateY]
-  );
 
   return (
     <View
@@ -88,38 +85,48 @@ function ToastItemView({
       ]}
     >
       <Animated.View
-        {...panHandlers}
         pointerEvents={isVisible ? 'auto' : 'none'}
-        style={[toast.styles?.toastContainer, motionStyle]}
+        style={[
+          toast.styles?.toastContainer,
+          {
+            opacity,
+            transform: [{ translateY }, exitTransform, { scale: stackScale }],
+          },
+        ]}
       >
-        {/* iOS draws a shadow again each time the opacity of its view changes,
+        <ScrollView {...scrollViewProps}>
+          {/* iOS draws a shadow again each time the opacity of its view changes,
             so the shadow is on a view that does not animate. */}
-        <View
-          onLayout={onLayout}
-          style={[
-            styles.toast,
-            theme.toast,
-            !toast.jsx && theme.border,
-            toast.styles?.toast,
-          ]}
-        >
-          <Animated.View
+          <Pressable
+            // Without this, VoiceOver cannot reach the close button.
+            accessible={false}
+            onPress={toastStore.toggleExpand}
+            onLayout={onLayout}
             style={[
-              !toast.jsx && styles.toastContent,
-              toast.styles?.toastContent,
-              !toast.jsx && !toast.description && styles.centeredContent,
-              { opacity: contentOpacity },
+              styles.toast,
+              theme.toast,
+              !toast.jsx && theme.border,
+              toast.styles?.toast,
             ]}
           >
-            {toast.jsx || (
-              <ToastContent
-                toast={toast}
-                toasterCloseButton={toasterCloseButton}
-                theme={theme}
-              />
-            )}
-          </Animated.View>
-        </View>
+            <Animated.View
+              style={[
+                !toast.jsx && styles.toastContent,
+                toast.styles?.toastContent,
+                !toast.jsx && !toast.description && styles.centeredContent,
+                { opacity: contentOpacity },
+              ]}
+            >
+              {toast.jsx || (
+                <ToastContent
+                  toast={toast}
+                  toasterCloseButton={toasterCloseButton}
+                  theme={theme}
+                />
+              )}
+            </Animated.View>
+          </Pressable>
+        </ScrollView>
       </Animated.View>
     </View>
   );
@@ -141,6 +148,8 @@ const styles = StyleSheet.create({
   },
   toast: {
     alignSelf: 'stretch',
+    // The ScrollView around it is always left-to-right.
+    direction: I18nManager.isRTL ? 'rtl' : 'ltr',
     borderRadius: 8,
     boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
     shadowColor: Platform.select({
