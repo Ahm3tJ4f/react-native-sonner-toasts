@@ -405,7 +405,7 @@ function Toaster({
   offset,
   theme = 'light',
   duration,
-  expand = false,
+  expand,
   swipeToDismissDirection = 'left',
 }: ToasterProps) {
   const { insets, insetsObserver } = useInsets();
@@ -421,7 +421,7 @@ function Toaster({
   }, [duration]);
 
   useEffect(() => {
-    toastStore.setExpanded(expand);
+    if (expand !== undefined) toastStore.setDefaultExpanded(expand);
   }, [expand]);
 
   const resolvedOffset = (() => {

@@ -238,12 +238,64 @@ describe('Store', () => {
       expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(true);
     });
 
+    it('does not resume a toast while the stack is expanded', () => {
+      const id = toastStore.addToast({ message: 'Held', duration: 2000 });
+      toastStore.setExpanded(true);
+      toastStore.pauseTimer(id);
+      toastStore.resumeTimer(id);
+
+      jest.advanceTimersByTime(5000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
+    });
+  });
+
+  describe('expanded state', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it('toggles the expanded state', () => {
+      toastStore.addToast({ message: 'One' });
+      toastStore.addToast({ message: 'Two' });
+
       expect(toastStore.getSnapshot().isExpanded).toBe(false);
       toastStore.toggleExpand();
       expect(toastStore.getSnapshot().isExpanded).toBe(true);
       toastStore.toggleExpand();
       expect(toastStore.getSnapshot().isExpanded).toBe(false);
+    });
+
+    it('does not expand a single toast', () => {
+      toastStore.addToast({ message: 'Alone', duration: 2000 });
+      toastStore.toggleExpand();
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      jest.advanceTimersByTime(2000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(true);
+    });
+
+    it('collapses when one toast is left, so it can still auto-close', () => {
+      const id = toastStore.addToast({ message: 'One', duration: 2000 });
+      toastStore.addToast({ message: 'Two', duration: 2000 });
+      toastStore.toggleExpand();
+      toastStore.dismissToast(id);
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      jest.advanceTimersByTime(2200);
+      expect(toastStore.getSnapshot().toasts).toHaveLength(0);
+    });
+
+    it('returns to the default when the last toast closes', () => {
+      toastStore.setDefaultExpanded(true);
+      const id = toastStore.addToast({ message: 'One' });
+      toastStore.toggleExpand();
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      toastStore.dismissToast(id);
+      expect(toastStore.getSnapshot().isExpanded).toBe(true);
     });
   });
 

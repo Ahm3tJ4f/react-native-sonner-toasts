@@ -57,16 +57,16 @@ function YourApp() {
 
 Render this once near the root of your app.
 
-| Prop            | Type                            | Default             | Description                                                                                                 |
-| --------------- | ------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `position`      | `'top' \| 'bottom'`             | `'bottom'`          | Where toasts appear.                                                                                        |
-| `visibleToasts` | `number`                        | `3`                 | How many toasts are visible at once.                                                                        |
-| `gap`           | `number`                        | `12`                | Gap between stacked toasts.                                                                                 |
-| `offset`        | `number`                        | `40` or `inset + 8` | Distance from the top or bottom edge.                                                                       |
-| `theme`         | `'light' \| 'dark' \| 'system'` | `'light'`           | Color theme.                                                                                                |
-| `duration`      | `number`                        | `3000`              | Default duration for auto-closing toasts. Use `Infinity` to keep a toast on screen forever.                 |
-| `expand`        | `boolean`                       | `false`             | Toasts start expanded. While expanded, auto-close timers pause. Tapping a toast toggles the expanded state. |
-| `closeButton`   | `boolean`                       | `false`             | Show a close button on every toast.                                                                         |
+| Prop            | Type                            | Default             | Description                                                                                                                        |
+| --------------- | ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `position`      | `'top' \| 'bottom'`             | `'bottom'`          | Where toasts appear.                                                                                                               |
+| `visibleToasts` | `number`                        | `3`                 | How many toasts are visible at once.                                                                                               |
+| `gap`           | `number`                        | `12`                | Gap between stacked toasts.                                                                                                        |
+| `offset`        | `number`                        | `40` or `inset + 8` | Distance from the top or bottom edge.                                                                                              |
+| `theme`         | `'light' \| 'dark' \| 'system'` | `'light'`           | Color theme.                                                                                                                       |
+| `duration`      | `number`                        | `3000`              | Default duration for auto-closing toasts. Use `Infinity` to keep a toast on screen forever.                                        |
+| `expand`        | `boolean`                       | `false`             | Toasts start expanded. While expanded, auto-close timers pause. A tap collapses an expanded stack, and expands two or more toasts. |
+| `closeButton`   | `boolean`                       | `false`             | Show a close button on every toast.                                                                                                |
 
 ### `toast(message, options?)`
 

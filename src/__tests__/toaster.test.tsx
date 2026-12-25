@@ -217,4 +217,19 @@ describe('Toaster', () => {
       left: 0,
     });
   });
+
+  it('starts expanded with the expand prop', async () => {
+    const { rerender } = await render(<Toaster expand />);
+    expect(toastStore.getSnapshot().isExpanded).toBe(true);
+
+    await rerender(<Toaster expand={false} />);
+    expect(toastStore.getSnapshot().isExpanded).toBe(false);
+  });
+
+  it('keeps the expand prop when a second Toaster opens', async () => {
+    await render(<Toaster expand />);
+    await render(<Toaster />);
+
+    expect(toastStore.getSnapshot().isExpanded).toBe(true);
+  });
 });

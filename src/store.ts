@@ -35,6 +35,7 @@ const INITIAL_STATE: State = {
 let state = INITIAL_STATE;
 let toastCounter = 1;
 let defaultDuration = DEFAULT_TOAST_DURATION;
+let defaultExpanded = false;
 
 const timers = new Map<number, ToastTimer>();
 const removalTimeouts = new Map<number, Timeout>();
@@ -46,6 +47,8 @@ const setState = (patch: Partial<State>) => {
 };
 
 const findToast = (id: number) => state.toasts.find((t) => t.id === id);
+
+const countLiveToasts = () => state.toasts.filter((t) => !t.removed).length;
 
 // Timers
 
@@ -66,7 +69,7 @@ const pauseTimer = (id: number) => {
 
 const resumeTimer = (id: number) => {
   const timer = timers.get(id);
-  if (!timer || timer.handle) return;
+  if (!timer || timer.handle || state.isExpanded) return;
   if (timer.remaining === Infinity) return;
 
   timer.startedAt = Date.now();
@@ -88,6 +91,12 @@ const setExpanded = (isExpanded: boolean) => {
   if (state.isExpanded === isExpanded) return;
   setState({ isExpanded });
   timers.forEach((_, id) => (isExpanded ? pauseTimer(id) : resumeTimer(id)));
+};
+
+const toggleExpand = () => {
+  // One toast looks the same expanded, so a tap must not pause its timer.
+  if (!state.isExpanded && countLiveToasts() < 2) return;
+  setExpanded(!state.isExpanded);
 };
 
 const setActiveGestureToastId = (activeGestureToastId: number | null) => {
@@ -128,7 +137,6 @@ const addToast = ({ message, id = createId(), ...options }: AddToastInput) => {
     settlePromise(id, toast.promiseData);
   } else {
     startTimer(id, toast.duration ?? defaultDuration);
-    if (state.isExpanded) pauseTimer(id);
   }
 
   return id;
@@ -157,6 +165,11 @@ const dismissToast = (id: number) => {
       t.id === id ? { ...t, removed: true } : t
     ),
   });
+
+  const liveToasts = countLiveToasts();
+  if (liveToasts === 0) setExpanded(defaultExpanded);
+  else if (liveToasts === 1 && !defaultExpanded) setExpanded(false);
+
   toast.onDismiss?.();
 };
 
@@ -235,8 +248,13 @@ export const toastStore = {
     defaultDuration = duration;
   },
 
+  setDefaultExpanded: (expanded: boolean) => {
+    defaultExpanded = expanded;
+    setExpanded(expanded);
+  },
+
   setExpanded,
-  toggleExpand: () => setExpanded(!state.isExpanded),
+  toggleExpand,
   setActiveGestureToastId,
   setToastHeight,
   addToast,
@@ -251,6 +269,7 @@ export const toastStore = {
     state = INITIAL_STATE;
     toastCounter = 1;
     defaultDuration = DEFAULT_TOAST_DURATION;
+    defaultExpanded = false;
   },
 };
 
