@@ -17,6 +17,18 @@ describe('toast', () => {
     jest.useRealTimers();
   });
 
+  describe('toast.dismiss', () => {
+    it('lets onDismiss show the same toast again', () => {
+      const id = toast('One', {
+        onDismiss: () => toast('Are you sure?', { id }),
+      });
+      toast.dismiss(id);
+
+      jest.advanceTimersByTime(200);
+      expect(getToasts().map((t) => t.title)).toEqual(['Are you sure?']);
+    });
+  });
+
   describe('toast.promise', () => {
     it('keeps the duration for the settled toast', async () => {
       toast.promise(Promise.resolve(), {

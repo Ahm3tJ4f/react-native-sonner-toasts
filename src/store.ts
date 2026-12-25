@@ -74,8 +74,9 @@ const resumeTimer = (id: number) => {
 
   timer.startedAt = Date.now();
   timer.handle = setTimeout(() => {
-    findToast(id)?.onAutoClose?.();
-    dismissToast(id);
+    const toast = findToast(id);
+    closeToast(id);
+    toast?.onAutoClose?.();
   }, timer.remaining);
 };
 
@@ -147,10 +148,8 @@ const removeToast = (id: number) => {
   setState({ toasts: state.toasts.filter((t) => t.id !== id), toastHeights });
 };
 
-const dismissToast = (id: number) => {
-  const toast = findToast(id);
-  if (!toast || toast.removed) return;
-
+// Starts the exit animation, then removes the toast.
+const closeToast = (id: number) => {
   clearTimer(id);
   const timeout = setTimeout(() => {
     // A toast that came back has no removal timeout, or a newer one.
@@ -167,7 +166,13 @@ const dismissToast = (id: number) => {
   const liveToasts = countLiveToasts();
   if (liveToasts === 0) setExpanded(defaultExpanded);
   else if (liveToasts === 1 && !defaultExpanded) setExpanded(false);
+};
 
+const dismissToast = (id: number) => {
+  const toast = findToast(id);
+  if (!toast || toast.removed) return;
+
+  closeToast(id);
   toast.onDismiss?.();
 };
 

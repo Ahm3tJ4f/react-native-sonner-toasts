@@ -117,6 +117,14 @@ describe('Store', () => {
       expect(onAutoClose).toHaveBeenCalledTimes(1);
     });
 
+    it('does not call onDismiss when the timer expires', () => {
+      const onDismiss = jest.fn();
+      toastStore.addToast({ message: 'Timed', onDismiss, duration: 500 });
+
+      jest.advanceTimersByTime(500);
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
     it('notifies subscribers', () => {
       const subscriber = jest.fn();
       toastStore.subscribe(subscriber);

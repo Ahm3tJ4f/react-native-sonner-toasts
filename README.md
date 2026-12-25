@@ -81,6 +81,18 @@ toast('Event created', {
 });
 ```
 
+| Option        | Type                   | Default                        | Description                                                                   |
+| ------------- | ---------------------- | ------------------------------ | ----------------------------------------------------------------------------- |
+| `id`          | `number`               | A new number                   | Use the `id` of an open toast to update it.                                   |
+| `description` | `ReactNode`            |                                | Text below the message.                                                       |
+| `duration`    | `number`               | `duration` of `<Toaster />`    | Time in milliseconds before the toast closes. Use `Infinity` to keep it open. |
+| `icon`        | `ReactNode`            |                                | Shown before the message.                                                     |
+| `closeButton` | `boolean \| ReactNode` | `closeButton` of `<Toaster />` | `true` shows the default button. An element replaces it.                      |
+| `dismissible` | `boolean`              | `true`                         | `false` turns off the swipe.                                                  |
+| `styles`      | `object`               |                                | See [Styling](#styling).                                                      |
+| `onDismiss`   | `() => void`           |                                | Called when the user or `toast.dismiss()` closes the toast.                   |
+| `onAutoClose` | `() => void`           |                                | Called when the toast closes because its `duration` ended.                    |
+
 `toast()` returns the `id` of the toast. Use it to update the toast.
 
 ```tsx
