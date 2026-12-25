@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   Animated,
@@ -32,6 +31,7 @@ import {
   toast as toastApi,
 } from './store';
 import { ToastSwipeHandler } from './gestures';
+import { useInsets } from './insets';
 import type { SwipeDirection } from './gestures';
 import type { ToasterProps, ToastPosition, ToastTheme } from './types';
 
@@ -414,7 +414,7 @@ function Toaster({
   expand = false,
   swipeToDismissDirection = 'left',
 }: ToasterProps) {
-  const insets = useSafeAreaInsets();
+  const { insets, insetsObserver } = useInsets();
   const systemScheme = useColorScheme();
   const resolvedTheme =
     theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : theme;
@@ -484,7 +484,12 @@ function Toaster({
   }
 
   return (
-    <View ref={overlayRef} style={styles.overlay} pointerEvents="box-none">
+    <View
+      ref={overlayRef}
+      {...insetsObserver}
+      style={styles.overlay}
+      pointerEvents="box-none"
+    >
       <View style={containerStyle} pointerEvents="box-none">
         {[...items].reverse().map(({ toast, target }) => (
           <ToastItem

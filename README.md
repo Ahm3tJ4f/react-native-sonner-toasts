@@ -19,6 +19,12 @@ npm install react-native-sonner-toasts
 yarn add react-native-sonner-toasts
 ```
 
+### Safe area
+
+On React Native 0.89 and later, you do not need anything else.
+
+On older versions, the library uses [`react-native-safe-area-context`](https://github.com/AppAndFlow/react-native-safe-area-context) if your app has it. If your app does not have it, set the `offset` prop to keep the toasts away from the notch.
+
 ## Usage
 
 Add the `<Toaster />` component once at the root of your app, then call `toast()` from anywhere.
