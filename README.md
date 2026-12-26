@@ -7,7 +7,9 @@
 [![tree shaking](https://badgen.net/bundlephobia/tree-shaking/react-native-sonner-toasts)](https://bundlephobia.com/package/react-native-sonner-toasts)
 [![GitHub stars](https://img.shields.io/github/stars/Ahm3tJ4f/react-native-sonner-toasts)](https://github.com/Ahm3tJ4f/react-native-sonner-toasts/stargazers)
 
-A Sonner port for React Native. Lightweight (13.7kb), zero runtime dependencies, with the exact feel of Sonner toasts.
+A Sonner port for React Native. Lightweight (13.8kb), zero runtime dependencies, with the exact feel of Sonner toasts.
+
+It works on iOS and Android.
 
 ## Installation
 
@@ -18,6 +20,12 @@ npm install react-native-sonner-toasts
 ```sh
 yarn add react-native-sonner-toasts
 ```
+
+### Safe area
+
+On React Native 0.89 and later, you do not need anything else.
+
+On older versions, the library uses [`react-native-safe-area-context`](https://github.com/AppAndFlow/react-native-safe-area-context) if your app has it. If your app does not have it, set the `offset` prop to keep the toasts away from the notch.
 
 ## Usage
 
@@ -51,16 +59,17 @@ function YourApp() {
 
 Render this once near the root of your app.
 
-| Prop            | Type                            | Default             | Description                                                                                                 |
-| --------------- | ------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `position`      | `'top' \| 'bottom'`             | `'bottom'`          | Where toasts appear.                                                                                        |
-| `visibleToasts` | `number`                        | `3`                 | How many toasts are visible at once.                                                                        |
-| `gap`           | `number`                        | `12`                | Gap between stacked toasts.                                                                                 |
-| `offset`        | `number`                        | `40` or `inset + 8` | Distance from the top or bottom edge.                                                                       |
-| `theme`         | `'light' \| 'dark' \| 'system'` | `'light'`           | Color theme.                                                                                                |
-| `duration`      | `number`                        | `3000`              | Default duration for auto-closing toasts. Use `Infinity` to keep a toast on screen forever.                 |
-| `expand`        | `boolean`                       | `false`             | Toasts start expanded. While expanded, auto-close timers pause. Tapping a toast toggles the expanded state. |
-| `closeButton`   | `boolean`                       | `false`             | Show a close button on every toast.                                                                         |
+| Prop                      | Type                            | Default             | Description                                                                                                                        |
+| ------------------------- | ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `position`                | `'top' \| 'bottom'`             | `'bottom'`          | Where toasts appear.                                                                                                               |
+| `visibleToasts`           | `number`                        | `3`                 | How many toasts are visible at once.                                                                                               |
+| `gap`                     | `number`                        | `12`                | Gap between stacked toasts.                                                                                                        |
+| `offset`                  | `number`                        | `40` or `inset + 8` | Distance from the top or bottom edge.                                                                                              |
+| `theme`                   | `'light' \| 'dark' \| 'system'` | `'light'`           | Color theme.                                                                                                                       |
+| `duration`                | `number`                        | `3000`              | Default duration for auto-closing toasts. Use `Infinity` to keep a toast on screen forever.                                        |
+| `expand`                  | `boolean`                       | `false`             | Toasts start expanded. While expanded, auto-close timers pause. A tap collapses an expanded stack, and expands two or more toasts. |
+| `closeButton`             | `boolean`                       | `false`             | Show a close button on every toast.                                                                                                |
+| `swipeToDismissDirection` | `'left' \| 'up'`                | `'left'`            | `'left'` dismisses with a swipe to the left or right. `'up'` dismisses with a swipe up or down.                                    |
 
 ### `toast(message, options?)`
 
@@ -74,6 +83,28 @@ toast('Event created', {
   duration: 4000,
 });
 ```
+
+| Option        | Type                   | Default                        | Description                                                                   |
+| ------------- | ---------------------- | ------------------------------ | ----------------------------------------------------------------------------- |
+| `id`          | `number`               | A new number                   | Use the `id` of an open toast to update it.                                   |
+| `description` | `ReactNode`            |                                | Text below the message.                                                       |
+| `duration`    | `number`               | `duration` of `<Toaster />`    | Time in milliseconds before the toast closes. Use `Infinity` to keep it open. |
+| `icon`        | `ReactNode`            |                                | Shown before the message.                                                     |
+| `closeButton` | `boolean \| ReactNode` | `closeButton` of `<Toaster />` | `true` shows the default button. An element replaces it.                      |
+| `dismissible` | `boolean`              | `true`                         | `false` turns off the swipe. It is always off while a promise toast loads.    |
+| `styles`      | `object`               |                                | See [Styling](#styling).                                                      |
+| `onDismiss`   | `() => void`           |                                | Called when the user or `toast.dismiss()` closes the toast.                   |
+| `onAutoClose` | `() => void`           |                                | Called when the toast closes because its `duration` ended.                    |
+
+`toast()` returns the `id` of the toast. Use it to update the toast.
+
+```tsx
+const id = toast('Uploading...', { duration: Infinity });
+
+toast('Uploaded!', { id, duration: 3000 });
+```
+
+An update keeps every option that you do not set. Without `duration: 3000`, the toast in this example stays open.
 
 ### `toast.custom(jsx, options?)`
 
@@ -106,17 +137,17 @@ toast.promise(
 You can also use functions for dynamic messages.
 
 ```tsx
-toast.promise(fetch('/api/user'), {
+toast.promise(loadUser(), {
   loading: 'Loading user...',
   success: (data) => `Hello, ${data.name}!`,
   error: 'Failed to load user.',
 });
 ```
 
-A function `description` is resolved for each state with the same data as the message.
+A function `description` runs when the promise resolves. It gets the same data as the message.
 
 ```tsx
-toast.promise(fetch('/api/user'), {
+toast.promise(loadUser(), {
   loading: 'Loading user...',
   description: (data) => `id: ${data.id}`,
   success: 'Loaded!',
@@ -143,7 +174,7 @@ const data = await unwrap();
 
 ### `toast.dismiss(id?)`
 
-Dismiss a toast by id. If no id is given, all visible toasts are dismissed.
+Dismiss a toast by id. If no id is given, all toasts are dismissed.
 
 ```tsx
 const id = toast('Hello');
@@ -151,6 +182,17 @@ toast.dismiss(id);
 
 // Dismiss everything
 toast.dismiss();
+```
+
+### Toasts in a `Modal`
+
+A React Native `Modal` covers your app and its toasts. Add another `<Toaster />` inside the `Modal`.
+
+```tsx
+<Modal visible={visible}>
+  <ModalContent />
+  <Toaster />
+</Modal>
 ```
 
 ## Styling
