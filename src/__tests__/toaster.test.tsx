@@ -269,6 +269,61 @@ describe('Toaster', () => {
     expect(toastStore.getSnapshot().isExpanded).toBe(false);
   });
 
+  it.each([
+    ['top', 'bottom'],
+    ['bottom', 'top'],
+  ] as const)(
+    'gives the touches on a collapsed stack to the front toast, position %s',
+    async (position, backEdge) => {
+      const slops = () =>
+        screen.container
+          .queryAll(
+            (element) => element.props.hitSlop?.[backEdge] !== undefined
+          )
+          .map((card) => card.props.hitSlop[backEdge]);
+      const canTouch = async (text: string) => {
+        let element: Awaited<ReturnType<typeof findToast>> | null =
+          await findToast(text);
+        while (element && element.props.pointerEvents !== 'none') {
+          element = element.parent;
+        }
+        return element === null;
+      };
+
+      await render(<Toaster position={position} />);
+      await act(() => {
+        toast('Back');
+        toast('Front');
+      });
+      // The front toast also takes a touch on the visible edge behind it.
+      expect(slops()).toEqual([0, expect.closeTo(10.75)]);
+      expect(await canTouch('Back')).toBe(false);
+      expect(await canTouch('Front')).toBe(true);
+
+      await act(() => toastStore.setExpanded(true));
+      expect(slops()).toEqual([0, 0]);
+      expect(await canTouch('Back')).toBe(true);
+    }
+  );
+
+  it.each(['top', 'bottom'] as const)(
+    'scales a collapsed toast to its front edge, position %s',
+    async (position) => {
+      await render(<Toaster position={position} />);
+      await act(() => {
+        toast('Back');
+        toast('Front');
+      });
+
+      const origins = screen.container
+        .queryAll((element) => element.type === 'View')
+        .map((element) => StyleSheet.flatten(element.props.style))
+        .map((style) => style?.transformOrigin)
+        .filter(Boolean);
+      expect(origins).toEqual([position, position]);
+    }
+  );
+
   it('dismisses a toast with a swipe', async () => {
     const onDismiss = jest.fn();
     await render(<Toaster />);

@@ -1,21 +1,21 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Animated,
   I18nManager,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Card } from './card';
 import { ESTIMATED_TOAST_HEIGHT, type Slot } from './stack';
 import { toastStore } from './store';
 import { useSwipe } from './swipe';
 import type { Theme } from './theme';
 import { ToastContent } from './toast-content';
 import { useTransition } from './transition';
-import type { SwipeDirection, ToastPosition } from './types';
+import type { SwipeDirection, ToastPosition, ToastState } from './types';
 
 type ToastItemProps = Slot & {
   position: ToastPosition;
@@ -24,14 +24,32 @@ type ToastItemProps = Slot & {
   theme: Theme;
 };
 
+const useCardStyles = (toast: ToastState, theme: Theme) => {
+  const isText = !toast.jsx;
+  const userStyle = toast.styles?.toast;
+
+  // The card draws its halves again only when this style is a new object.
+  const cardStyle = useMemo(
+    () => [styles.toast, theme.toast, isText && theme.border, userStyle],
+    [theme, isText, userStyle]
+  );
+  const contentStyle = [
+    isText && styles.toastContent,
+    toast.styles?.toastContent,
+    isText && !toast.description && styles.centeredContent,
+  ];
+  return { cardStyle, contentStyle };
+};
+
 function ToastItemView({
   toast,
   height,
+  visibleHeight,
   offset,
   scale,
   isVisible,
   showsContent,
-  isClipped,
+  peekHeight,
   position,
   toasterCloseButton,
   swipeDirection,
@@ -62,6 +80,7 @@ function ToastItemView({
     isMeasured && isVisible && !toast.removed ? 1 : 0
   );
   const contentOpacity = useTransition(showsContent ? 1 : 0);
+  const { cardStyle, contentStyle } = useCardStyles(toast, theme);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const measuredHeight = event.nativeEvent.layout.height;
@@ -74,22 +93,17 @@ function ToastItemView({
 
   return (
     <View
-      // Keeps the native view when the clip goes away. Without it, React Native
-      // moves the toast to another parent, and the toast jumps for one frame.
-      collapsable={false}
       pointerEvents="box-none"
-      style={[
-        styles.slot,
-        position === 'bottom' && styles.slotBottom,
-        isClipped && styles.slotClipped,
-      ]}
+      style={[styles.slot, position === 'bottom' && styles.slotBottom]}
     >
       <Animated.View
-        pointerEvents={isVisible ? 'auto' : 'none'}
+        // A collapsed toast can be taller than it looks, so it takes no touches.
+        pointerEvents={isVisible && showsContent ? 'auto' : 'none'}
         style={[
           toast.styles?.toastContainer,
           {
             opacity,
+            transformOrigin: position,
             transform: [{ translateY }, exitTransform, { scale: stackScale }],
           },
         ]}
@@ -97,35 +111,25 @@ function ToastItemView({
         <ScrollView {...scrollViewProps}>
           {/* iOS draws a shadow again each time the opacity of its view changes,
             so the shadow is on a view that does not animate. */}
-          <Pressable
-            // Without this, VoiceOver cannot reach the close button.
-            accessible={false}
+          <Card
+            height={height}
+            visibleHeight={visibleHeight}
+            frontEdge={position}
+            // A tap on the edges behind the front toast expands the stack.
+            backSlop={peekHeight}
             onPress={toastStore.toggleExpand}
             onLayout={onLayout}
-            style={[
-              styles.toast,
-              theme.toast,
-              !toast.jsx && theme.border,
-              toast.styles?.toast,
-            ]}
+            style={cardStyle}
+            contentStyle={[contentStyle, { opacity: contentOpacity }]}
           >
-            <Animated.View
-              style={[
-                !toast.jsx && styles.toastContent,
-                toast.styles?.toastContent,
-                !toast.jsx && !toast.description && styles.centeredContent,
-                { opacity: contentOpacity },
-              ]}
-            >
-              {toast.jsx || (
-                <ToastContent
-                  toast={toast}
-                  toasterCloseButton={toasterCloseButton}
-                  theme={theme}
-                />
-              )}
-            </Animated.View>
-          </Pressable>
+            {toast.jsx || (
+              <ToastContent
+                toast={toast}
+                toasterCloseButton={toasterCloseButton}
+                theme={theme}
+              />
+            )}
+          </Card>
         </ScrollView>
       </Animated.View>
     </View>
@@ -135,16 +139,12 @@ function ToastItemView({
 export const ToastItem = memo(ToastItemView);
 
 const styles = StyleSheet.create({
-  // Fills the stack area, so a clipped slot cuts only at the front edge.
   slot: {
     ...StyleSheet.absoluteFill,
     paddingHorizontal: 16,
   },
   slotBottom: {
     justifyContent: 'flex-end',
-  },
-  slotClipped: {
-    overflow: 'hidden',
   },
   toast: {
     alignSelf: 'stretch',

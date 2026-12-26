@@ -44,6 +44,10 @@ export function Toaster({
       pointerEvents="box-none"
     >
       <View
+        // iOS lays out a view again in every frame while it moves over the edge
+        // of the safe area. This view ends before that edge, so iOS does not do
+        // that for the toasts in it.
+        collapsable={false}
         style={[StyleSheet.absoluteFill, { [position]: edge }]}
         pointerEvents="box-none"
       >

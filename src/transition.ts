@@ -8,6 +8,14 @@ const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
 export const useNativeValue = (initialValue: number) =>
   useAnimatedValue(initialValue, { useNativeDriver: true });
 
+export const animateTo = (value: Animated.Value, target: number) =>
+  Animated.timing(value, {
+    toValue: target,
+    duration: ANIMATION_DURATION,
+    easing: EASE,
+    useNativeDriver: true,
+  });
+
 // Animates to `target` each time it changes, but not on mount.
 export const useTransition = (target: number) => {
   const value = useNativeValue(target);
@@ -17,12 +25,7 @@ export const useTransition = (target: number) => {
     if (lastTarget.current === target) return;
     lastTarget.current = target;
 
-    Animated.timing(value, {
-      toValue: target,
-      duration: ANIMATION_DURATION,
-      easing: EASE,
-      useNativeDriver: true,
-    }).start();
+    animateTo(value, target).start();
   }, [value, target]);
 
   return value;
