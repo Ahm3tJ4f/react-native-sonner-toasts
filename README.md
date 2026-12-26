@@ -7,7 +7,7 @@
 [![tree shaking](https://badgen.net/bundlephobia/tree-shaking/react-native-sonner-toasts)](https://bundlephobia.com/package/react-native-sonner-toasts)
 [![GitHub stars](https://img.shields.io/github/stars/Ahm3tJ4f/react-native-sonner-toasts)](https://github.com/Ahm3tJ4f/react-native-sonner-toasts/stargazers)
 
-A Sonner port for React Native. Lightweight (13.5kb), zero runtime dependencies, with the exact feel of Sonner toasts.
+A Sonner port for React Native. Lightweight (13.8kb), zero runtime dependencies, with the exact feel of Sonner toasts.
 
 It works on iOS and Android.
 
