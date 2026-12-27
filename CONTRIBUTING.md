@@ -83,11 +83,13 @@ yarn test
 
 We use [release-it](https://github.com/release-it/release-it) to make it easier to publish new versions. It handles common tasks like bumping version based on semver, creating tags and releases etc.
 
-To publish new versions, run the following:
+To publish a new version, run the `Release` workflow on GitHub, or start it from the terminal:
 
 ```sh
-yarn release
+gh workflow run release.yml -f version=1.0.1
 ```
+
+npm trusts this workflow, so it needs no npm login and no token. The setting is on npmjs.com, in the package settings under "Trusted Publisher": repository `Ahm3tJ4f/react-native-sonner-toasts`, workflow `release.yml`.
 
 
 ### Scripts

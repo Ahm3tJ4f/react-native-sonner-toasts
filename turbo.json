@@ -3,19 +3,16 @@
   "globalDependencies": [".nvmrc", ".yarnrc.yml"],
   "globalEnv": ["NODE_ENV"],
   "tasks": {
+    // The debug apps do not contain the JavaScript code. So only a change of the
+    // native part needs a new build. Do not add files that CI creates before
+    // the build, because then the cache never fits.
     "build:android": {
       "env": ["ANDROID_HOME", "ORG_GRADLE_PROJECT_newArchEnabled"],
       "inputs": [
         "package.json",
-        "android",
-        "!android/build",
-        "src/*.ts",
-        "src/*.tsx",
-        "example/package.json",
-        "example/android",
-        "!example/android/.gradle",
-        "!example/android/build",
-        "!example/android/app/build"
+        "app.json",
+        "modules/**",
+        "!modules/**/build/**"
       ],
       "outputs": []
     },
@@ -28,14 +25,13 @@
       ],
       "inputs": [
         "package.json",
-        "*.podspec",
-        "ios",
-        "src/*.ts",
-        "src/*.tsx",
-        "example/package.json",
-        "example/ios",
-        "!example/ios/build",
-        "!example/ios/Pods"
+        "app.json",
+        "modules/**",
+        "!modules/**/build/**",
+        "ios/**",
+        "!ios/build/**",
+        "!ios/Pods/**",
+        "!ios/Podfile.lock"
       ],
       "outputs": []
     }
