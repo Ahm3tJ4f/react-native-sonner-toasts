@@ -6356,6 +6356,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"expo-haptics@npm:~55.0.18":
+  version: 55.0.18
+  resolution: "expo-haptics@npm:55.0.18"
+  peerDependencies:
+    expo: "*"
+  checksum: 10c0/1767bfc69696eb507559d203085dac53713146c0542abbc9f637d23e5117aaaa7ea065fe93ae8b00f7eaa0a80770dc0981110fb85d418080529555e70661bec7
+  languageName: node
+  linkType: hard
+
 "expo-keep-awake@npm:~55.0.8":
   version: 55.0.8
   resolution: "expo-keep-awake@npm:55.0.8"
@@ -10350,6 +10359,7 @@ __metadata:
   resolution: "react-native-sonner-toasts-example@workspace:example"
   dependencies:
     expo: "npm:~55.0.26"
+    expo-haptics: "npm:~55.0.18"
     expo-status-bar: "npm:~55.0.6"
     phosphor-react-native: "npm:^3.0.6"
     react: "npm:19.2.0"
