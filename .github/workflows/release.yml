@@ -50,4 +50,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          yarn release "$VERSION" --ci --npm.skipChecks
+          # Not "yarn release": its "--only-version" asks before it publishes.
+          yarn release-it "$VERSION" --ci --npm.skipChecks
