@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ThreadStatsModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.threadstats.ThreadStatsModule"]
+  }
+}

@@ -2,469 +2,320 @@ import { isValidElement, type ReactNode } from 'react';
 import type {
   AddToastInput,
   ExtendedPromiseToastMessage,
+  PromiseData,
   PromiseDataInput,
   PromiseInput,
   PromiseToastOptions,
   PromiseToastResult,
-  PromiseToastState,
   State,
   Subscriber,
   ToastOptions,
   ToastState,
 } from './types';
 
-export type {
-  PromiseDataInput,
-  PromiseInput,
-  PromiseToastDescription,
-  PromiseToastMessage,
-  PromiseToastOptions,
-  PromiseToastResult,
-  ToastState,
-  ToastStyles,
-  BaseToastState,
-  ExtendedPromiseToastMessage,
-} from './types';
-
 const TIME_BEFORE_UNMOUNT = 200;
 const DEFAULT_TOAST_DURATION = 3000;
-
-const isHttpResponse = (data: unknown): data is Response => {
-  return (
-    !!data &&
-    typeof data === 'object' &&
-    'ok' in data &&
-    typeof (data as { ok?: unknown }).ok === 'boolean' &&
-    'status' in data &&
-    typeof (data as { status?: unknown }).status === 'number'
-  );
-};
 
 type Timeout = ReturnType<typeof setTimeout>;
 
 type ToastTimer = {
   // Undefined while the timer is paused or has an infinite duration.
-  handle: Timeout | undefined;
+  handle?: Timeout;
   remaining: number;
   startedAt: number;
-  callback: () => void;
 };
 
-class Store {
-  private state: State = {
-    toasts: [],
-    toastHeights: {},
-    isExpanded: false,
-    activeGestureToastId: null,
-  };
-  private toastCounter = 1;
-  private timers = new Map<number, ToastTimer>();
-  private removalTimeouts = new Map<number, Timeout>();
-  private subscribers = new Set<Subscriber>();
-  private defaultDuration = DEFAULT_TOAST_DURATION;
+const INITIAL_STATE: State = {
+  toasts: [],
+  toastHeights: {},
+  isExpanded: false,
+};
 
-  setDefaultDuration = (duration: number) => {
-    this.defaultDuration = duration;
-  };
+let state = INITIAL_STATE;
+let toastCounter = 1;
+let defaultDuration = DEFAULT_TOAST_DURATION;
+let defaultExpanded = false;
 
-  setExpanded = (expanded: boolean) => {
-    if (this.state.isExpanded === expanded) return;
-    this.state = {
-      ...this.state,
-      isExpanded: expanded,
-    };
-    this.syncTimersWithExpanded();
-    this.publish();
-  };
+const timers = new Map<number, ToastTimer>();
+const removalTimeouts = new Map<number, Timeout>();
+const subscribers = new Set<Subscriber>();
 
-  toggleExpand = () => {
-    this.setExpanded(!this.state.isExpanded);
-  };
+const setState = (patch: Partial<State>) => {
+  state = { ...state, ...patch };
+  subscribers.forEach((notify) => notify());
+};
 
-  setActiveGestureToastId = (id: number | null) => {
-    if (this.state.activeGestureToastId === id) return;
-    this.state = {
-      ...this.state,
-      activeGestureToastId: id,
-    };
-    this.publish();
-  };
+const findToast = (id: number) => state.toasts.find((t) => t.id === id);
 
-  private syncTimersWithExpanded = () => {
-    for (const toast of this.state.toasts) {
-      if (toast.removed) continue;
-      if (this.state.isExpanded) {
-        this.pauseTimer(toast.id);
-      } else {
-        this.resumeTimer(toast.id);
-      }
-    }
-  };
+const countLiveToasts = () => state.toasts.filter((t) => !t.removed).length;
 
-  subscribe = (sb: Subscriber) => {
-    this.subscribers.add(sb);
+// Timers
 
-    const unsubscribe = () => {
-      this.subscribers.delete(sb);
-    };
+const clearTimer = (id: number) => {
+  const timer = timers.get(id);
+  if (timer?.handle) clearTimeout(timer.handle);
+  timers.delete(id);
+};
 
-    return unsubscribe;
-  };
+const pauseTimer = (id: number) => {
+  const timer = timers.get(id);
+  if (!timer?.handle) return;
 
-  private publish = () => {
-    this.subscribers.forEach((cb) => cb());
-  };
+  clearTimeout(timer.handle);
+  timer.handle = undefined;
+  timer.remaining -= Date.now() - timer.startedAt;
+};
 
-  getSnapshot = () => this.state;
+const resumeTimer = (id: number) => {
+  const timer = timers.get(id);
+  if (!timer || timer.handle || state.isExpanded) return;
+  if (timer.remaining === Infinity) return;
 
-  setToastHeight = (id: number, height: number) => {
-    this.state = {
-      ...this.state,
-      toastHeights: { ...this.state.toastHeights, [id]: height },
-    };
-    this.publish();
-  };
+  timer.startedAt = Date.now();
+  timer.handle = setTimeout(() => {
+    const toast = findToast(id);
+    closeToasts([id]);
+    toast?.onAutoClose?.();
+  }, timer.remaining);
+};
 
-  addToast = ({ message, duration, id, ...rest }: AddToastInput) => {
-    const existing =
-      id !== undefined ? this.state.toasts.find((t) => t.id === id) : undefined;
+const startTimer = (id: number, duration: number) => {
+  clearTimer(id);
+  timers.set(id, { remaining: duration, startedAt: 0 });
+  resumeTimer(id);
+};
 
-    let toast: ToastState;
+// Stack
 
-    if (existing) {
-      const existingId = id!;
-      this.cancelRemoval(existingId);
+const setExpanded = (isExpanded: boolean) => {
+  if (state.isExpanded === isExpanded) return;
+  setState({ isExpanded });
+  timers.forEach((_, id) => (isExpanded ? pauseTimer(id) : resumeTimer(id)));
+};
 
-      toast = {
-        ...existing,
-        title: message,
-        removed: false,
-        id: existing.id,
-        ...rest,
-      };
+const toggleExpand = () => {
+  // One toast looks the same expanded, so a tap must not pause its timer.
+  if (!state.isExpanded && countLiveToasts() < 2) return;
+  setExpanded(!state.isExpanded);
+};
 
-      this.state = {
-        ...this.state,
-        toasts: this.state.toasts.map((t) => (t.id === existingId ? toast : t)),
-      };
-    } else {
-      const newId = id ?? this.toastCounter++;
-      toast = {
-        title: message,
-        removed: false,
-        id: newId,
-        ...rest,
-      };
+const setToastHeight = (id: number, height: number) => {
+  if (state.toastHeights[id] === height) return;
+  setState({ toastHeights: { ...state.toastHeights, [id]: height } });
+};
 
-      this.state = {
-        ...this.state,
-        toasts: [toast, ...this.state.toasts],
-      };
-    }
+// Toasts
 
-    if (toast.promiseData) {
-      this.handlePromise(toast);
-    } else {
-      this.addTimer({
-        id: toast.id,
-        onTimeout: () => {
-          toast.onAutoClose?.();
-          this.dismissToast(toast.id);
-        },
-        duration: duration ?? this.defaultDuration,
-      });
-      if (this.state.isExpanded) this.pauseTimer(toast.id);
-    }
+const createId = () => {
+  // The app can use the same number for its own toast.
+  while (findToast(toastCounter)) toastCounter++;
+  return toastCounter++;
+};
 
-    this.publish();
-    return toast.id;
-  };
-
-  private toastExists = (id: number) =>
-    this.state.toasts.some((t) => t.id === id);
-
-  dismissToast = (id: number) => {
-    const existing = this.state.toasts.find((t) => t.id === id);
-    if (!existing || existing.removed) return;
-
-    this.clearTimer(id);
-
-    this.cancelRemoval(id);
-
-    const newToasts = this.state.toasts.map((t) =>
-      t.id === id ? { ...t, removed: true } : t
-    );
-
-    this.state = {
-      ...this.state,
-      toasts: newToasts,
-    };
-
-    existing.onDismiss?.();
-
-    this.removalTimeouts.set(
-      id,
-      setTimeout(() => {
-        this.commitRemoval(id);
-      }, TIME_BEFORE_UNMOUNT)
-    );
-
-    this.publish();
-  };
-
-  pauseTimer = (id: number) => {
-    const timer = this.timers.get(id);
-    if (!timer?.handle) return;
-
-    const elapsed = Date.now() - timer.startedAt;
-    timer.remaining = Math.max(0, timer.remaining - elapsed);
-
-    clearTimeout(timer.handle);
-    timer.handle = undefined;
-  };
-
-  resumeTimer = (id: number) => {
-    const timer = this.timers.get(id);
-    if (!timer || timer.handle) return;
-
-    const toast = this.state.toasts.find((t) => t.id === id);
-    if (!toast || toast.removed) return;
-
-    if (timer.remaining <= 0 || timer.remaining === Infinity) return;
-
-    timer.startedAt = Date.now();
-    timer.handle = this.scheduleTimer(id, timer);
-  };
-
-  private cancelRemoval = (id: number) => {
-    const pendingRemoval = this.removalTimeouts.get(id);
-    if (pendingRemoval === undefined) return;
-    clearTimeout(pendingRemoval);
-    this.removalTimeouts.delete(id);
-  };
-
-  commitRemoval = (id: number) => {
-    this.removalTimeouts.delete(id);
-    const restHeights = { ...this.state.toastHeights };
-    delete restHeights[id];
-    this.state = {
-      ...this.state,
-      toasts: this.state.toasts.filter((t) => t.id !== id),
-      toastHeights: restHeights,
-    };
-
-    this.publish();
-  };
-
-  private normalizePromiseMessage = async <T>(
-    input: ExtendedPromiseToastMessage<T>,
-    data: T
-  ): Promise<PromiseToastOptions> => {
-    const raw =
-      typeof input === 'function'
-        ? await (input as (data: T) => unknown)(data)
-        : input;
-
-    if (typeof raw === 'object' && raw !== null && !isValidElement(raw)) {
-      return { ...(raw as PromiseToastOptions) };
-    }
-
-    return { message: raw as ReactNode };
-  };
-
-  private handlePromise = async (toast: PromiseToastState) => {
-    const { id, promiseData } = toast;
-    const { promise, error, finally: onFinally } = promiseData;
-
-    try {
-      const response = await promise;
-
-      if (!this.toastExists(id)) return;
-
-      const settings = await this.resolveResult(toast, response);
-
-      if (settings === null) {
-        this.dismissToast(id);
-      } else {
-        this.addToast({
-          id,
-          promiseData: undefined,
-          ...settings,
-        });
-      }
-    } catch (reason) {
-      if (!this.toastExists(id)) return;
-
-      if (error === undefined) {
-        this.dismissToast(id);
-      } else {
-        const settings = await this.normalizePromiseMessage(error, reason);
-
-        this.addToast({
-          id,
-          promiseData: undefined,
-          ...settings,
-        });
-      }
-    } finally {
-      onFinally?.();
-    }
-  };
-
-  private resolveResult = async (
-    toast: PromiseToastState,
-    response: unknown
-  ): Promise<PromiseToastOptions | null> => {
-    const { promiseData } = toast;
-    const { success, error, description } = promiseData;
-
-    const resolveDescription = async (
-      data: unknown
-    ): Promise<ReactNode | undefined> =>
-      typeof description === 'function'
-        ? ((await description(data)) as ReactNode)
-        : description;
-
-    if (isValidElement(response)) {
-      const desc = await resolveDescription(response);
-      return desc === undefined
-        ? { message: response }
-        : { message: response, description: desc };
-    }
-
-    if (isHttpResponse(response) && !response.ok) {
-      const httpMessage = `HTTP error! status: ${response.status}`;
-
-      if (error !== undefined) {
-        const settings = await this.normalizePromiseMessage(error, httpMessage);
-        const desc = await resolveDescription(httpMessage);
-        return desc === undefined
-          ? settings
-          : { ...settings, description: desc };
-      }
-
-      const desc = await resolveDescription(httpMessage);
-      return desc === undefined
-        ? { message: 'An error occurred' }
-        : { message: 'An error occurred', description: desc };
-    }
-
-    if (response instanceof Error) {
-      if (error !== undefined) {
-        const settings = await this.normalizePromiseMessage(error, response);
-        const desc = await resolveDescription(response);
-        return desc === undefined
-          ? settings
-          : { ...settings, description: desc };
-      }
-
-      const desc = await resolveDescription(response);
-      return desc === undefined
-        ? { message: 'An error occurred' }
-        : { message: 'An error occurred', description: desc };
-    }
-
-    if (success !== undefined) {
-      const settings = await this.normalizePromiseMessage(success, response);
-      const desc = await resolveDescription(response);
-      return desc === undefined ? settings : { ...settings, description: desc };
-    }
-
-    return null;
-  };
-
-  private addTimer = ({
+const addToast = ({ message, id = createId(), ...options }: AddToastInput) => {
+  const existing = findToast(id);
+  const toast: ToastState = {
+    ...existing,
+    ...options,
     id,
-    onTimeout,
-    duration,
-  }: {
-    id: number;
-    onTimeout: () => void;
-    duration: number;
-  }) => {
-    this.clearTimer(id);
+    title: message,
+    removed: false,
+  };
 
-    const timer: ToastTimer = {
-      handle: undefined,
-      remaining: duration,
-      startedAt: Date.now(),
-      callback: onTimeout,
+  removalTimeouts.delete(id);
+  setState({
+    toasts: existing
+      ? state.toasts.map((t) => (t.id === id ? toast : t))
+      : [toast, ...state.toasts],
+  });
+
+  if (toast.promiseData) clearTimer(id);
+  else startTimer(id, toast.duration ?? defaultDuration);
+
+  if (options.promiseData) settlePromise(id, options.promiseData);
+
+  return id;
+};
+
+const removeToasts = (ids: number[]) => {
+  const toastHeights = { ...state.toastHeights };
+  for (const id of ids) {
+    removalTimeouts.delete(id);
+    delete toastHeights[id];
+  }
+  setState({
+    toasts: state.toasts.filter((t) => !ids.includes(t.id)),
+    toastHeights,
+  });
+};
+
+// Starts the exit animation, then removes the toasts.
+const closeToasts = (ids: number[]) => {
+  const timeout = setTimeout(() => {
+    // A toast that came back has no removal timeout, or a newer one.
+    removeToasts(ids.filter((id) => removalTimeouts.get(id) === timeout));
+  }, TIME_BEFORE_UNMOUNT);
+
+  for (const id of ids) {
+    clearTimer(id);
+    removalTimeouts.set(id, timeout);
+  }
+
+  setState({
+    toasts: state.toasts.map((t) =>
+      ids.includes(t.id) ? { ...t, removed: true } : t
+    ),
+  });
+
+  const liveToasts = countLiveToasts();
+  if (liveToasts === 0) setExpanded(defaultExpanded);
+  else if (liveToasts === 1 && !defaultExpanded) setExpanded(false);
+};
+
+const dismissToasts = (toasts: ToastState[]) => {
+  const live = toasts.filter((t) => !t.removed);
+  if (live.length === 0) return;
+
+  closeToasts(live.map((t) => t.id));
+  live.forEach((t) => t.onDismiss?.());
+};
+
+const dismissToast = (id: number) =>
+  dismissToasts(state.toasts.filter((t) => t.id === id));
+
+// Promises
+
+const isFailedResponse = (data: any): data is Response =>
+  data?.ok === false && typeof data.status === 'number';
+
+const isToastOptions = (value: unknown): value is PromiseToastOptions =>
+  typeof value === 'object' && value !== null && !isValidElement(value);
+
+const resolveWith = async (input: unknown, data: unknown) =>
+  typeof input === 'function' ? await input(data) : input;
+
+const toToastOptions = async (
+  input: ExtendedPromiseToastMessage<any>,
+  data: unknown,
+  description?: PromiseData['description']
+): Promise<PromiseToastOptions> => {
+  const result = await resolveWith(input, data);
+  const options = isToastOptions(result) ? result : { message: result };
+  const text = await resolveWith(description, data);
+
+  return text === undefined ? options : { ...options, description: text };
+};
+
+const resolveResponse = async (
+  response: unknown,
+  { success, error = 'An error occurred', description }: PromiseData
+) => {
+  if (isFailedResponse(response)) {
+    const reason = `HTTP error! status: ${response.status}`;
+    return toToastOptions(error, reason, description);
+  }
+  if (response instanceof Error) {
+    return toToastOptions(error, response, description);
+  }
+
+  const message = isValidElement(response) ? response : success;
+  if (message === undefined) return undefined;
+  return toToastOptions(message, response, description);
+};
+
+const settlePromise = async (id: number, promiseData: PromiseData) => {
+  // The toast can be gone, or its id can belong to a newer promise.
+  const isCurrent = () => findToast(id)?.promiseData === promiseData;
+  let options: PromiseToastOptions | undefined;
+
+  try {
+    const response = await promiseData.promise;
+    if (isCurrent()) options = await resolveResponse(response, promiseData);
+  } catch (reason) {
+    const { error } = promiseData;
+    if (isCurrent() && error !== undefined) {
+      options = await toToastOptions(error, reason);
+    }
+  } finally {
+    if (isCurrent()) {
+      if (options) addToast({ ...options, id, promiseData: undefined });
+      else dismissToast(id);
+    }
+    promiseData.finally?.();
+  }
+};
+
+export const toastStore = {
+  getSnapshot: () => state,
+
+  subscribe: (subscriber: Subscriber) => {
+    subscribers.add(subscriber);
+    return () => {
+      subscribers.delete(subscriber);
     };
-    this.timers.set(id, timer);
+  },
 
-    if (duration === Infinity) return;
-    timer.handle = this.scheduleTimer(id, timer);
-  };
+  setDefaultDuration: (duration: number) => {
+    defaultDuration = duration;
+  },
 
-  private scheduleTimer = (id: number, timer: ToastTimer) =>
-    setTimeout(() => {
-      timer.callback();
-      this.clearTimer(id);
-    }, timer.remaining);
+  setDefaultExpanded: (expanded: boolean) => {
+    defaultExpanded = expanded;
+    setExpanded(expanded);
+  },
 
-  private clearTimer = (id: number) => {
-    const timer = this.timers.get(id);
-    if (timer?.handle) clearTimeout(timer.handle);
-    this.timers.delete(id);
-  };
+  setExpanded,
+  toggleExpand,
+  setToastHeight,
+  addToast,
+  dismissToast,
+  pauseTimer,
+  resumeTimer,
 
-  resetForTests = () => {
-    this.removalTimeouts.forEach((timeout) => clearTimeout(timeout));
-    this.timers.forEach((timer) => {
-      if (timer.handle) clearTimeout(timer.handle);
-    });
-    this.state = {
-      toasts: [],
-      toastHeights: {},
-      isExpanded: false,
-      activeGestureToastId: null,
-    };
-    this.toastCounter = 1;
-    this.timers.clear();
-    this.removalTimeouts.clear();
-    this.defaultDuration = DEFAULT_TOAST_DURATION;
-  };
-}
-
-export const toastStore = new Store();
+  resetForTests: () => {
+    [...timers.keys()].forEach(clearTimer);
+    removalTimeouts.forEach((timeout) => clearTimeout(timeout));
+    removalTimeouts.clear();
+    state = INITIAL_STATE;
+    toastCounter = 1;
+    defaultDuration = DEFAULT_TOAST_DURATION;
+    defaultExpanded = false;
+  },
+};
 
 const basicToast = (message: string, options?: ToastOptions) =>
-  toastStore.addToast({ message, ...options });
+  addToast({ message, ...options });
 
 export const toast = Object.assign(basicToast, {
   custom: (jsx: ReactNode, options?: ToastOptions) =>
-    toastStore.addToast({ message: '', jsx, ...options }),
+    addToast({ message: '', jsx, ...options }),
+
   promise: <T>(
     promiseInput: PromiseInput<T>,
-    data?: PromiseDataInput<T>
+    {
+      loading,
+      description,
+      success,
+      error,
+      finally: onFinally,
+      ...options
+    }: PromiseDataInput<T> = {}
   ): PromiseToastResult<T> => {
     const promise =
       typeof promiseInput === 'function' ? promiseInput() : promiseInput;
 
-    const { loading, description, ...rest } = data ?? {};
-
-    const id = toastStore.addToast({
+    const id = addToast({
+      ...options,
       message: loading,
-      description: typeof description !== 'function' ? description : undefined,
-      promiseData: {
-        promise: promise,
-        success: data?.success,
-        error: data?.error,
-        description,
-        finally: data?.finally,
-      },
-      ...rest,
+      description: typeof description === 'function' ? undefined : description,
+      promiseData: { promise, success, error, description, finally: onFinally },
     });
 
     return { id, unwrap: () => promise };
   },
+
   dismiss: (id?: number) => {
-    if (id !== undefined) {
-      toastStore.dismissToast(id);
-    } else {
-      toastStore.getSnapshot().toasts.forEach((t) => {
-        if (!t.removed) toastStore.dismissToast(t.id);
-      });
-    }
+    if (id !== undefined) dismissToast(id);
+    else dismissToasts(state.toasts);
   },
 });

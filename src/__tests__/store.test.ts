@@ -36,6 +36,14 @@ describe('Store', () => {
       expect(id).toBe(9001);
     });
 
+    it('does not reuse an id that the app already uses', () => {
+      toastStore.addToast({ message: 'Mine', id: 1 });
+      const id = toastStore.addToast({ message: 'Generated' });
+
+      expect(id).not.toBe(1);
+      expect(toastStore.getSnapshot().toasts).toHaveLength(2);
+    });
+
     it('updates an existing toast in place when the id matches', () => {
       const id = toastStore.addToast({ message: 'First', id: 7 });
       toastStore.addToast({ message: 'Second', id: 7 });
@@ -93,12 +101,28 @@ describe('Store', () => {
       expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
     });
 
+    it('keeps the duration when an update does not set it', () => {
+      toastStore.addToast({ message: '1%', id: 1, duration: Infinity });
+      toastStore.addToast({ message: '2%', id: 1 });
+
+      jest.advanceTimersByTime(60 * 1000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
+    });
+
     it('calls onAutoClose when the timer expires', () => {
       const onAutoClose = jest.fn();
       toastStore.addToast({ message: 'Timed', onAutoClose, duration: 500 });
 
       jest.advanceTimersByTime(500);
       expect(onAutoClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call onDismiss when the timer expires', () => {
+      const onDismiss = jest.fn();
+      toastStore.addToast({ message: 'Timed', onDismiss, duration: 500 });
+
+      jest.advanceTimersByTime(500);
+      expect(onDismiss).not.toHaveBeenCalled();
     });
 
     it('notifies subscribers', () => {
@@ -222,12 +246,64 @@ describe('Store', () => {
       expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(true);
     });
 
+    it('does not resume a toast while the stack is expanded', () => {
+      const id = toastStore.addToast({ message: 'Held', duration: 2000 });
+      toastStore.setExpanded(true);
+      toastStore.pauseTimer(id);
+      toastStore.resumeTimer(id);
+
+      jest.advanceTimersByTime(5000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(false);
+    });
+  });
+
+  describe('expanded state', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it('toggles the expanded state', () => {
+      toastStore.addToast({ message: 'One' });
+      toastStore.addToast({ message: 'Two' });
+
       expect(toastStore.getSnapshot().isExpanded).toBe(false);
       toastStore.toggleExpand();
       expect(toastStore.getSnapshot().isExpanded).toBe(true);
       toastStore.toggleExpand();
       expect(toastStore.getSnapshot().isExpanded).toBe(false);
+    });
+
+    it('does not expand a single toast', () => {
+      toastStore.addToast({ message: 'Alone', duration: 2000 });
+      toastStore.toggleExpand();
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      jest.advanceTimersByTime(2000);
+      expect(toastStore.getSnapshot().toasts[0]?.removed).toBe(true);
+    });
+
+    it('collapses when one toast is left, so it can still auto-close', () => {
+      const id = toastStore.addToast({ message: 'One', duration: 2000 });
+      toastStore.addToast({ message: 'Two', duration: 2000 });
+      toastStore.toggleExpand();
+      toastStore.dismissToast(id);
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      jest.advanceTimersByTime(2200);
+      expect(toastStore.getSnapshot().toasts).toHaveLength(0);
+    });
+
+    it('returns to the default when the last toast closes', () => {
+      toastStore.setDefaultExpanded(true);
+      const id = toastStore.addToast({ message: 'One' });
+      toastStore.toggleExpand();
+      expect(toastStore.getSnapshot().isExpanded).toBe(false);
+
+      toastStore.dismissToast(id);
+      expect(toastStore.getSnapshot().isExpanded).toBe(true);
     });
   });
 
@@ -237,6 +313,17 @@ describe('Store', () => {
       toastStore.setToastHeight(1, 80);
 
       expect(toastStore.getSnapshot().toastHeights[1]).toBe(80);
+    });
+
+    it('does not notify subscribers when the height is the same', () => {
+      toastStore.addToast({ message: 'Tall', id: 1 });
+      toastStore.setToastHeight(1, 80);
+
+      const subscriber = jest.fn();
+      toastStore.subscribe(subscriber);
+      toastStore.setToastHeight(1, 80);
+
+      expect(subscriber).not.toHaveBeenCalled();
     });
   });
 
