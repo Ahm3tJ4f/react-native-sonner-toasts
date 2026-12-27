@@ -1,7 +1,7 @@
 {
   "name": "react-native-sonner-toasts",
   "version": "1.0.0",
-  "description": "A Sonner port for React Native. Lightweight (10.9kb), zero runtime dependencies, with the exact feel of Sonner toasts.",
+  "description": "A Sonner port for React Native. Lightweight (13.8kb), zero runtime dependencies, with the exact feel of Sonner toasts.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "exports": {
